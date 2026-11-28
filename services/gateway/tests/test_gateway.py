@@ -63,6 +63,13 @@ def test_private_endpoints_require_a_valid_bearer_token(client):
     assert response.status_code == 401
 
 
+def test_ready_rejects_the_development_secret_in_production(client, monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json()["detail"] == "JWT secret is not configured"
+
+
 def test_redis_rate_limit_returns_retry_after():
     limiter = gateway.RateLimiter(MemoryRedis())
     for _ in range(2):
@@ -123,4 +130,31 @@ def test_account_routes_issue_access_token_and_protect_profile(client, monkeypat
     profile = client.get("/profile", headers={"Authorization": f"Bearer {token}"})
     assert profile.status_code == 200
     assert profile.json()["user_id"] == "student-1"
+
+
+def test_deep_discovery_records_zero_cost_approval_without_claiming_online_collection(client, monkeypatch):
+    async def fake_call(_base, method, path, *, json_body=None, params=None):
+        if method == "GET" and path == "/users/student-1/profile":
+            return {"goal": "portfolio"}
+        if method == "POST" and path == "/approvals":
+            assert "not connected" in json_body["reason"]
+            return {"id": "approval-1"}
+        if method == "PUT" and path.startswith("/runs/"):
+            return json_body
+        raise AssertionError((method, path, params))
+
+    monkeypatch.setattr(gateway, "call_service", fake_call)
+    token = gateway.issue_token({"id": "student-1", "email": "student@example.edu"})
+    response = client.post("/discover", json={"niche": "education", "deep_search": True}, headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    assert response.json()["state"] == "needs_approval"
+    assert response.json()["estimated_usd"] == 0.0
+    assert gateway.read_run_state(response.json()["run_id"], "student-1")["approval_id"] == "approval-1"
+
+
+def test_run_state_is_not_visible_to_another_account(client):
+    gateway.save_run_state("private-run", {"run_id": "private-run", "user_id": "student-1", "state": "done"})
+    other = gateway.issue_token({"id": "student-2", "email": "other@example.edu"})
+    response = client.get("/runs/private-run", headers={"Authorization": f"Bearer {other}"})
+    assert response.status_code == 404
 
