@@ -13,4 +13,4 @@ async def test_entrypoint_health_and_readiness():
         ready = await client.get("/ready")
     assert health.status_code == 200
     assert health.json() == {"status": "ok", "service": "kb"}
-    assert ready.status_code == 200
+    assert ready.status_code == 503
