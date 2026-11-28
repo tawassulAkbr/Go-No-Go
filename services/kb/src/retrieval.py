@@ -105,15 +105,17 @@ class Retrieval:
             for rank, chunk_id in enumerate(ranking):
                 scores[chunk_id] = scores.get(chunk_id, 0) + 1 / (60 + rank + 1)
         candidates = sorted(scores, key=lambda cid: (-scores[cid], cid))[:30]
+        final_scores = scores
         if mode == "reranked" and reranker and candidates:
             pairs = [(query, self.by_id[cid][1]) for cid in candidates]
             rerank_scores = dict(zip(candidates, reranker.score(pairs)))
             candidates.sort(key=lambda cid: (-rerank_scores[cid], -scores[cid], cid))
+            final_scores = rerank_scores
         now = datetime.now(timezone.utc).isoformat()
         return [dict(evidence_id=cid, card_id=self.by_id[cid][0].id,
                      quote=self.by_id[cid][1], source=self.by_id[cid][0].source,
                      url=str(self.by_id[cid][0].url), retrieved_at=now,
-                     score=round(scores[cid], 6)) for cid in candidates[:k]]
+                     score=round(float(final_scores[cid]), 6)) for cid in candidates[:k]]
 
     def stats(self, stale_days: int = 90, minimum: int = 10) -> dict:
         from collections import Counter
