@@ -11,6 +11,22 @@ export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); this.name = 'ApiError' }
 }
 
+function errorDetail(payload: unknown, status: number): string {
+  const result = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {}
+  if (typeof result.detail === 'string') return result.detail
+  if (Array.isArray(result.detail)) {
+    const issues = result.detail.map((item: unknown) => {
+      if (!item || typeof item !== 'object') return ''
+      const issue = item as Record<string, unknown>
+      const path = Array.isArray(issue.loc) ? issue.loc.filter(part => part !== 'body').map(String).join(' → ') : ''
+      const label = path ? path.replace(/^./, letter => letter.toUpperCase()) + ': ' : ''
+      return `${label}${String(issue.msg || 'Invalid value')}`
+    }).filter(Boolean)
+    if (issues.length) return issues.slice(0, 3).join('; ')
+  }
+  return status === 422 ? 'Please check the form fields and try again.' : `Request failed (${status})`
+}
+
 export function apiBase() { return (window.__CONFIG__?.API_BASE || '/api').replace(/\/$/, '') }
 export function sessionToken() { return window.localStorage.getItem('gonogo-access-token') }
 export function sessionUser(): ApiUser | null {
@@ -40,7 +56,7 @@ export async function apiRequest<T>(path: string, options: { method?: string; bo
   }
   const result = response.status === 204 ? null : await response.json().catch(() => ({})) as Record<string, unknown>
   if (!response.ok) {
-    const detail = result && typeof result.detail === 'string' ? result.detail : `Request failed (${response.status})`
+    const detail = errorDetail(result, response.status)
     if (response.status === 401 && options.auth !== false) clearSession()
     throw new ApiError(detail, response.status)
   }

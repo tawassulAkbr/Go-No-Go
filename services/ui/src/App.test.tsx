@@ -147,8 +147,10 @@ test('shows a visible sign out action in the workspace header', async () => {
 test('collapses and expands workspace navigation', async () => {
   apiMock(); render(<App />); await signIn()
   fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+  expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(true)
   expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
+  expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(false)
   expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeTruthy()
 })
 
