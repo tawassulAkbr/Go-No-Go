@@ -7,14 +7,18 @@ from pathlib import Path
 
 from contracts import Card
 from fastapi import FastAPI, HTTPException, Query
+from foundation import connect
 
 from .analysis import recompute as analyse
 
-SNAPSHOT = Path(os.getenv("SNAPSHOT_PATH", Path(__file__).resolve().parents[3] / "data/snapshot/cards.jsonl.gz"))
+SNAPSHOT = Path(os.environ["SNAPSHOT_PATH"]) if os.getenv("SNAPSHOT_PATH") else Path(__file__).resolve().parents[3] / "data/snapshot/cards.jsonl.gz"
 app = FastAPI(title="Niche Analyst", version="1.0")
 
 
 def load_cards() -> list[Card]:
+    if os.getenv("POSTGRES_PASSWORD") or os.getenv("DATABASE_URL"):
+        with connect() as db:
+            return [Card.model_validate(row["card"]) for row in db.execute("SELECT card FROM cards ORDER BY id")]
     with gzip.open(SNAPSHOT, "rt", encoding="utf-8") as stream:
         return [Card.model_validate_json(line) for line in stream if line.strip()]
 
