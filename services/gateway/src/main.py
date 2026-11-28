@@ -341,11 +341,11 @@ async def discover(body: DiscoverRequest, user: dict[str, str] = Depends(current
     profile = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/profile")
     run_id = str(uuid4())
     if body.deep_search:
-        approval = await call_service(PROFILE_URL, "POST", "/approvals", json_body={"run_id": run_id, "reason": "Optional multi-source discovery approval (demo cost estimate: $0.18)"})
-        run_state = {"run_id": run_id, "user_id": user["id"], "mode": "discover", "state": "needs_approval", "niche": body.niche, "limit": body.limit, "approval_id": approval["id"], "estimated_usd": 0.18}
+        approval = await call_service(PROFILE_URL, "POST", "/approvals", json_body={"run_id": run_id, "reason": "Optional deep discovery. Phase 5 records consent and searches the collected snapshot; online collection is not connected yet."})
+        run_state = {"run_id": run_id, "user_id": user["id"], "mode": "discover", "state": "needs_approval", "niche": body.niche, "limit": body.limit, "approval_id": approval["id"], "estimated_usd": 0.0}
         save_run_state(run_id, run_state)
-        await call_service(PROFILE_URL, "PUT", f"/runs/{run_id}", json_body={"user_id": user["id"], "idea_id": None, "mode": "discover", "state": "needs_approval", "state_json": {"niche": body.niche}, "budget_json": {"estimated_usd": 0.18}})
-        emit(run_id, "needs_approval", {"approval_id": approval["id"], "estimated_usd": 0.18, "reason": "Optional deep discovery"})
+        await call_service(PROFILE_URL, "PUT", f"/runs/{run_id}", json_body={"user_id": user["id"], "idea_id": None, "mode": "discover", "state": "needs_approval", "state_json": {"niche": body.niche}, "budget_json": {"estimated_usd": 0.0}})
+        emit(run_id, "needs_approval", {"approval_id": approval["id"], "estimated_usd": 0.0, "reason": "Optional deep discovery"})
         return run_state
     results = search_cards(body.niche, body.limit)
     run_state = {"run_id": run_id, "user_id": user["id"], "mode": "discover", "state": "done", "niche": body.niche, "results": results}
