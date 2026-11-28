@@ -136,3 +136,23 @@ test('shows suggestions from the authenticated profile', async () => {
   expect(await screen.findByText('Explore what fits you')).toBeTruthy()
   expect(await screen.findByRole('heading', { name: 'Study planner' })).toBeTruthy()
 })
+
+test('shows a visible sign out action in the workspace header', async () => {
+  apiMock(); render(<App />); await signIn()
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out of account' }))
+  expect(window.localStorage.getItem('gonogo-access-token')).toBeNull()
+  expect(screen.getByRole('button', { name: /sign in/i })).toBeTruthy()
+})
+
+test('collapses and expands workspace navigation', async () => {
+  apiMock(); render(<App />); await signIn()
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+  expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
+  expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeTruthy()
+})
+
+test('theme control has clear text without a broken glyph', () => {
+  render(<App />)
+  expect(screen.getByRole('button', { name: 'Switch to dark theme' }).textContent).toBe('Dark mode')
+})
