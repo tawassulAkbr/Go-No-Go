@@ -46,6 +46,7 @@ class StrictModel(BaseModel):
 class Credentials(StrictModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=256)
+    name: str | None = Field(default=None, min_length=2, max_length=80)
 
 
 class TokenResponse(StrictModel):
