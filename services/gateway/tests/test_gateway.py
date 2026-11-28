@@ -1,0 +1,126 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from services.gateway.src import main as gateway
+
+
+class MemoryRedis:
+    def __init__(self):
+        self.values = {}
+        self.counts = {}
+        self.events = {}
+        self.lists = {}
+
+    def ping(self):
+        return True
+
+    def incr(self, key):
+        self.counts[key] = self.counts.get(key, 0) + 1
+        return self.counts[key]
+
+    def expire(self, *_args):
+        return True
+
+    def ttl(self, *_args):
+        return 30
+
+    def setex(self, key, _ttl, value):
+        self.values[key] = value
+
+    def get(self, key):
+        return self.values.get(key)
+
+    def xadd(self, key, fields, **_kwargs):
+        rows = self.events.setdefault(key, [])
+        event_id = f"{len(rows) + 1}-0"
+        rows.append((event_id, fields))
+        return event_id
+
+    def xread(self, streams, **_kwargs):
+        name, cursor = next(iter(streams.items()))
+        rows = [row for row in self.events.get(name, []) if int(row[0].split("-")[0]) > int(cursor.split("-")[0])]
+        return [(name, rows)] if rows else []
+
+    def rpush(self, key, value):
+        self.lists.setdefault(key, []).append(value)
+
+
+@pytest.fixture
+def client(monkeypatch):
+    fake_redis = MemoryRedis()
+    monkeypatch.setattr(gateway, "redis_client", lambda: fake_redis)
+    return TestClient(gateway.app)
+
+
+def test_health_is_public_and_names_gateway(client):
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "service": "gateway"}
+
+
+def test_private_endpoints_require_a_valid_bearer_token(client):
+    response = client.get("/profile")
+    assert response.status_code == 401
+
+
+def test_redis_rate_limit_returns_retry_after():
+    limiter = gateway.RateLimiter(MemoryRedis())
+    for _ in range(2):
+        limiter.hit("ip:login", limit=2, seconds=60)
+    with pytest.raises(gateway.HTTPException) as error:
+        limiter.hit("ip:login", limit=2, seconds=60)
+    assert error.value.status_code == 429
+    assert error.value.headers["Retry-After"] == "30"
+
+
+def test_jwt_round_trip_and_tampering_are_rejected(monkeypatch):
+    monkeypatch.setattr(gateway, "JWT_SECRET", "test-secret")
+    token = gateway.issue_token({"id": "student-1", "email": "student@example.edu"})
+    assert gateway.token_payload(token)["sub"] == "student-1"
+    with pytest.raises(gateway.HTTPException) as error:
+        gateway.token_payload(token[:-1] + ("A" if token[-1] != "A" else "B"))
+    assert error.value.status_code == 401
+
+
+def test_project_snapshot_search_returns_source_links(client):
+    cards = gateway.search_cards("meme creator", 5)
+    assert cards
+    assert any("meme" in card["name"].lower() for card in cards)
+    assert all(card.get("source") and card.get("url") for card in cards)
+
+
+def test_unknown_request_fields_are_rejected():
+    with pytest.raises(Exception):
+        gateway.DiscoverRequest.model_validate({"niche": "education", "admin": True})
+
+
+def test_sse_events_include_ids_types_and_json(client):
+    user = {"id": "student-1", "email": "student@example.edu"}
+    token = gateway.issue_token(user)
+    gateway.save_run_state("run-1", {"run_id": "run-1", "user_id": "student-1", "state": "done"})
+    gateway.emit("run-1", "agent_started", {"agent": "snapshot"})
+    gateway.emit("run-1", "done", {"result_count": 1})
+    response = client.get("/runs/run-1/events", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    assert "event: agent_started" in response.text
+    assert '"result_count":1' in response.text
+
+
+def test_account_routes_issue_access_token_and_protect_profile(client, monkeypatch):
+    async def fake_call(_base, method, path, *, json_body=None, params=None):
+        if method == "POST" and path == "/users":
+            return {"id": "student-1", "email": "student@example.edu"}
+        if method == "PUT" and path == "/users/student-1/profile":
+            return {**json_body, "version": 1}
+        if method == "GET" and path == "/users/student-1/profile":
+            return {"user_id": "student-1", "skills": [], "hours_per_week": 10, "weeks_available": 8, "team_size": 1, "compute": "laptop", "goal": "portfolio", "interests": [], "version": 1}
+        raise AssertionError((method, path, params))
+
+    monkeypatch.setattr(gateway, "call_service", fake_call)
+    registered = client.post("/auth/register", json={"email": "student@example.edu", "password": "strong-demo-password"})
+    assert registered.status_code == 201
+    token = registered.json()["access_token"]
+    profile = client.get("/profile", headers={"Authorization": f"Bearer {token}"})
+    assert profile.status_code == 200
+    assert profile.json()["user_id"] == "student-1"
+

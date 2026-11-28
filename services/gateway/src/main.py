@@ -1,3 +1,493 @@
-from platform_stub import create_app
+"""Public API gateway for the student-facing application.
 
-app = create_app("gateway")
+The gateway owns browser authentication, rate limiting and run event streams.
+It is the only public API entry point. Domain-specific services remain internal.
+"""
+
+import asyncio
+import base64
+import gzip
+import hashlib
+import hmac
+import json
+import os
+import re
+import time
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Literal
+from uuid import uuid4
+
+import httpx
+import redis
+from contracts import DimensionScore, Profile
+from contracts.common import Dimension
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
+
+PROFILE_URL = os.getenv("PROFILE_URL", "http://profile:8000").rstrip("/")
+ORCHESTRATOR_URL = os.getenv("ORCHESTRATOR_URL", "http://orchestrator:8000").rstrip("/")
+VERDICT_URL = os.getenv("VERDICT_URL", "http://verdict:8000").rstrip("/")
+REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379")
+JWT_SECRET = os.getenv("JWT_SECRET", "development-only-change-me")
+JWT_TTL_SECONDS = int(os.getenv("JWT_TTL_SECONDS", "3600"))
+SNAPSHOT_PATH = Path(os.getenv("SNAPSHOT_PATH", Path(__file__).resolve().parents[3] / "data/snapshot/cards.jsonl.gz"))
+
+REQUESTS = Counter("gateway_requests_total", "Requests handled by the gateway", ["method", "path", "status"])
+RUNS = Counter("gateway_runs_total", "Student runs started by mode", ["mode"])
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class Credentials(StrictModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=256)
+
+
+class TokenResponse(StrictModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
+    user: dict[str, str]
+
+
+class DiscoverRequest(StrictModel):
+    niche: str = Field(default="", max_length=200)
+    limit: int = Field(default=12, ge=1, le=50)
+    deep_search: bool = False
+
+
+class ValidateRequest(StrictModel):
+    idea: str = Field(min_length=8, max_length=2000)
+    audience: str | None = Field(default=None, max_length=300)
+
+    @field_validator("idea")
+    @classmethod
+    def nonblank_idea(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("idea cannot be blank")
+        return value.strip()
+
+
+class AnswerRequest(StrictModel):
+    answer: str = Field(min_length=1, max_length=1000)
+
+
+class ApprovalRequest(StrictModel):
+    decision: bool
+
+
+class ChallengeRequest(StrictModel):
+    dimension: str
+    claim: str = Field(min_length=5, max_length=1000)
+
+
+class WhatIfRequest(StrictModel):
+    change: str | None = Field(default=None, max_length=500)
+
+
+class RateLimiter:
+    """Shared fixed-window limits stored in Redis for all gateway replicas."""
+
+    def __init__(self, client: redis.Redis):
+        self.client = client
+
+    def hit(self, key: str, limit: int, seconds: int) -> int:
+        count = self.client.incr(key)
+        if count == 1:
+            self.client.expire(key, seconds)
+        if count > limit:
+            ttl = max(1, self.client.ttl(key))
+            raise HTTPException(429, "Rate limit exceeded", headers={"Retry-After": str(ttl)})
+        return count
+
+
+@lru_cache(maxsize=1)
+def redis_client() -> redis.Redis:
+    return redis.Redis.from_url(REDIS_URL, socket_connect_timeout=2, socket_timeout=2, decode_responses=True)
+
+
+def b64encode(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def b64decode(value: str) -> bytes:
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+def issue_token(user: dict[str, str]) -> str:
+    now = int(time.time())
+    head = b64encode(b'{"alg":"HS256","typ":"JWT"}')
+    body = b64encode(json.dumps({"sub": user["id"], "email": user["email"], "iat": now, "exp": now + JWT_TTL_SECONDS}, separators=(",", ":")).encode())
+    signature = hmac.new(JWT_SECRET.encode(), f"{head}.{body}".encode(), hashlib.sha256).digest()
+    return f"{head}.{body}.{b64encode(signature)}"
+
+
+def token_payload(token: str) -> dict[str, Any]:
+    try:
+        head, body, signature = token.split(".")
+        expected = hmac.new(JWT_SECRET.encode(), f"{head}.{body}".encode(), hashlib.sha256).digest()
+        if not hmac.compare_digest(expected, b64decode(signature)):
+            raise ValueError("signature")
+        payload = json.loads(b64decode(body))
+        if int(payload["exp"]) <= int(time.time()) or not payload.get("sub"):
+            raise ValueError("expired")
+        return payload
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        raise HTTPException(401, "Invalid or expired access token", headers={"WWW-Authenticate": "Bearer"}) from exc
+
+
+def current_user(authorization: str | None = Header(default=None)) -> dict[str, str]:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(401, "Authentication required", headers={"WWW-Authenticate": "Bearer"})
+    payload = token_payload(authorization.split(" ", 1)[1].strip())
+    return {"id": str(payload["sub"]), "email": str(payload.get("email", ""))}
+
+
+async def call_service(base: str, method: str, path: str, *, json_body: Any = None, params: dict[str, Any] | None = None) -> Any:
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=2.0)) as client:
+            response = await client.request(method, f"{base}{path}", json=json_body, params=params)
+    except httpx.RequestError as exc:
+        raise HTTPException(503, "A required service is unavailable") from exc
+    if response.is_error:
+        try:
+            detail = response.json().get("detail", "Downstream request failed")
+        except (ValueError, AttributeError):
+            detail = "Downstream request failed"
+        raise HTTPException(response.status_code, detail)
+    if not response.content:
+        return None
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise HTTPException(502, "Downstream service returned invalid JSON") from exc
+
+
+def emit(run_id: str, event: str, data: dict[str, Any]) -> str:
+    client = redis_client()
+    stream = f"run:{run_id}:events"
+    event_id = client.xadd(stream, {"event": event, "data": json.dumps(data, separators=(",", ":"))}, maxlen=1000, approximate=True)
+    client.expire(stream, 86400)
+    return event_id
+
+
+def save_run_state(run_id: str, state: dict[str, Any]) -> None:
+    redis_client().setex(f"run:{run_id}:state", 86400, json.dumps(state, separators=(",", ":")))
+
+
+def read_run_state(run_id: str, user_id: str) -> dict[str, Any]:
+    raw = redis_client().get(f"run:{run_id}:state")
+    if not raw:
+        raise HTTPException(404, "Run not found or expired")
+    state = json.loads(raw)
+    if state.get("user_id") != user_id:
+        raise HTTPException(404, "Run not found")
+    return state
+
+
+@lru_cache(maxsize=1)
+def market_cards() -> list[dict[str, Any]]:
+    if not SNAPSHOT_PATH.exists():
+        raise HTTPException(503, "Market snapshot is unavailable")
+    try:
+        with gzip.open(SNAPSHOT_PATH, "rt", encoding="utf-8") as snapshot:
+            return [json.loads(line) for line in snapshot if line.strip()]
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(503, "Market snapshot could not be read") from exc
+
+
+def search_cards(query: str, limit: int) -> list[dict[str, Any]]:
+    terms = {term for term in re.findall(r"[a-z0-9]{2,}", query.casefold()) if term not in {"and", "the", "for", "with", "from", "this", "that"}}
+    ranked: list[tuple[int, str, dict[str, Any]]] = []
+    for card in market_cards():
+        haystack = " ".join((str(card.get("name") or ""), str(card.get("summary") or ""), str(card.get("problem") or ""), str(card.get("text") or ""), " ".join(card.get("niche_tags") or []))).casefold()
+        overlap = sum(term in haystack for term in terms)
+        if not terms or overlap:
+            ranked.append((overlap, str(card.get("published_at") or ""), card))
+    ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
+    return [row[2] for row in ranked[:limit]]
+
+
+def auth_header(user: dict[str, str]) -> dict[str, str]:
+    return {"X-Internal-User": user["id"]}
+
+
+app = FastAPI(title="Idea Validator Gateway", version="1.0.0")
+
+
+@app.middleware("http")
+async def shared_rate_limit(request: Request, call_next):
+    path = request.url.path
+    if path in {"/health", "/ready", "/metrics"}:
+        response = await call_next(request)
+        REQUESTS.labels(request.method, path, str(response.status_code)).inc()
+        return response
+    try:
+        limiter = RateLimiter(redis_client())
+        client_ip = request.client.host if request.client else "unknown"
+        ip_key = hashlib.sha256(client_ip.encode()).hexdigest()[:24]
+        if path in {"/auth/login", "/auth/register"}:
+            limit, window = 8, 300
+        elif path in {"/discover", "/validate"}:
+            limit, window = 12, 60
+        else:
+            limit, window = 120, 60
+        limiter.hit(f"gateway:limit:ip:{ip_key}:{path}", limit, window)
+        auth = request.headers.get("authorization", "")
+        if auth.lower().startswith("bearer "):
+            try:
+                payload = token_payload(auth.split(" ", 1)[1].strip())
+                limiter.hit(f"gateway:limit:user:{payload['sub']}:{path}", limit, window)
+            except HTTPException:
+                pass
+    except HTTPException as exc:
+        response = Response(content=json.dumps({"detail": exc.detail}), status_code=exc.status_code, headers=exc.headers, media_type="application/json")
+        REQUESTS.labels(request.method, path, str(exc.status_code)).inc()
+        return response
+    except redis.RedisError:
+        response = Response(content='{"detail":"Rate limit service unavailable"}', status_code=503, media_type="application/json")
+        REQUESTS.labels(request.method, path, "503").inc()
+        return response
+    try:
+        response = await call_next(request)
+    except HTTPException as exc:
+        response = Response(content=json.dumps({"detail": exc.detail}), status_code=exc.status_code, headers=exc.headers, media_type="application/json")
+    REQUESTS.labels(request.method, path, str(response.status_code)).inc()
+    return response
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok", "service": "gateway"}
+
+
+@app.get("/ready")
+async def ready() -> dict[str, str]:
+    if JWT_SECRET == "development-only-change-me" and os.getenv("ENVIRONMENT") == "production":
+        raise HTTPException(503, "JWT secret is not configured")
+    try:
+        redis_client().ping()
+        await call_service(PROFILE_URL, "GET", "/ready")
+        await call_service(ORCHESTRATOR_URL, "GET", "/ready")
+    except (redis.RedisError, HTTPException) as exc:
+        raise HTTPException(503, "Gateway dependencies are not ready") from exc
+    return {"status": "ready", "service": "gateway"}
+
+
+@app.get("/metrics")
+def metrics() -> Response:
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
+@app.post("/auth/register", status_code=201, response_model=TokenResponse)
+async def register(body: Credentials) -> TokenResponse:
+    user = await call_service(PROFILE_URL, "POST", "/users", json_body={"email": str(body.email), "password": body.password})
+    uid = str(user["id"])
+    default = Profile(user_id=uid, skills=[], hours_per_week=10, weeks_available=8, team_size=1, compute="laptop", goal="portfolio", interests=[])
+    await call_service(PROFILE_URL, "PUT", f"/users/{uid}/profile", json_body=default.model_dump(mode="json"))
+    return TokenResponse(access_token=issue_token({"id": uid, "email": str(user["email"])}), expires_in=JWT_TTL_SECONDS, user={"id": uid, "email": str(user["email"])})
+
+
+@app.post("/auth/login", response_model=TokenResponse)
+async def login(body: Credentials) -> TokenResponse:
+    user = await call_service(PROFILE_URL, "POST", "/users/authenticate", json_body={"email": str(body.email), "password": body.password})
+    return TokenResponse(access_token=issue_token({"id": str(user["id"]), "email": str(user["email"])}), expires_in=JWT_TTL_SECONDS, user={"id": str(user["id"]), "email": str(user["email"])})
+
+
+@app.get("/profile")
+async def get_profile(user: dict[str, str] = Depends(current_user)):
+    return await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/profile")
+
+
+@app.put("/profile")
+async def put_profile(body: Profile, user: dict[str, str] = Depends(current_user)):
+    if body.user_id != user["id"]:
+        raise HTTPException(403, "Profile owner mismatch")
+    return await call_service(PROFILE_URL, "PUT", f"/users/{user['id']}/profile", json_body=body.model_dump(mode="json"))
+
+
+@app.get("/market/search")
+def market_search(q: str = "", limit: int = 12, user: dict[str, str] = Depends(current_user)):
+    del user
+    if len(q) > 200 or not 1 <= limit <= 50:
+        raise HTTPException(422, "Query must be at most 200 characters and limit 1-50")
+    return {"source": "project_snapshot", "total": len(market_cards()), "results": search_cards(q, limit)}
+
+
+@app.post("/discover")
+async def discover(body: DiscoverRequest, user: dict[str, str] = Depends(current_user)):
+    profile = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/profile")
+    run_id = str(uuid4())
+    if body.deep_search:
+        approval = await call_service(PROFILE_URL, "POST", "/approvals", json_body={"run_id": run_id, "reason": "Optional multi-source discovery approval (demo cost estimate: $0.18)"})
+        run_state = {"run_id": run_id, "user_id": user["id"], "mode": "discover", "state": "needs_approval", "niche": body.niche, "limit": body.limit, "approval_id": approval["id"], "estimated_usd": 0.18}
+        save_run_state(run_id, run_state)
+        await call_service(PROFILE_URL, "PUT", f"/runs/{run_id}", json_body={"user_id": user["id"], "idea_id": None, "mode": "discover", "state": "needs_approval", "state_json": {"niche": body.niche}, "budget_json": {"estimated_usd": 0.18}})
+        emit(run_id, "needs_approval", {"approval_id": approval["id"], "estimated_usd": 0.18, "reason": "Optional deep discovery"})
+        return run_state
+    results = search_cards(body.niche, body.limit)
+    run_state = {"run_id": run_id, "user_id": user["id"], "mode": "discover", "state": "done", "niche": body.niche, "results": results}
+    save_run_state(run_id, run_state)
+    await call_service(PROFILE_URL, "PUT", f"/runs/{run_id}", json_body={"user_id": user["id"], "idea_id": None, "mode": "discover", "state": "done", "state_json": {"niche": body.niche, "result_count": len(results)}, "budget_json": {"estimated_usd": 0.0}})
+    emit(run_id, "agent_started", {"agent": "market-snapshot-search", "profile_goal": profile.get("goal")})
+    emit(run_id, "tool_call", {"tool": "local-project-snapshot", "cards": len(results)})
+    emit(run_id, "done", {"result_count": len(results), "source": "project_snapshot"})
+    RUNS.labels("discover").inc()
+    return run_state
+
+
+async def evaluate_run(run_id: str, state: dict[str, Any], answer: str) -> dict[str, Any]:
+    uid = state["user_id"]
+    profile = await call_service(PROFILE_URL, "GET", f"/users/{uid}/profile")
+    query = " ".join((state["idea"], state.get("audience", ""), answer))
+    cards = search_cards(query, 12)
+    existing_profile = Profile.model_validate({"user_id": uid, **{key: value for key, value in profile.items() if key != "version"}})
+    idea_record = {"name": state["idea"][:120], "description": state["idea"], "audience": state.get("audience", ""), "answer": answer, "evidence": cards, "source": "phase5-market-snapshot", "run_id": run_id}
+    stored = await call_service(PROFILE_URL, "POST", f"/users/{uid}/ideas", json_body=idea_record)
+    idea_id = str(stored["idea_id"])
+    version = int(stored["version"])
+    dimensions: list[Dimension] = ["demand_pain", "competition", "differentiation", "feasibility", "risk", "learning"]
+    scores = [DimensionScore(dimension=dimension, score=0, confidence=0, evidence_ids=[], features={}, reason="No validated scorer output is connected in Phase 5; abstaining rather than inventing a score.", rubric_version="v1", model="not_scored", abstained=True) for dimension in dimensions]
+    source_types = {card.get("source", "unknown") for card in cards}
+    evaluation = {"idea_id": idea_id, "run_id": run_id, "version": version, "profile": existing_profile.model_dump(mode="json"), "scores": [item.model_dump(mode="json") for item in scores], "independent_sources": len(cards), "platforms": len(source_types), "estimated_build_hours": float(max(1, int(profile.get("hours_per_week", 10)) * int(profile.get("weeks_available", 8)) * 0.2))}
+    state.update({"state": "running", "idea_id": idea_id, "version": version, "evaluation": evaluation, "answer": answer})
+    save_run_state(run_id, state)
+    await call_service(PROFILE_URL, "PUT", f"/runs/{run_id}", json_body={"user_id": uid, "idea_id": idea_id, "mode": "validate", "state": "running", "state_json": {"idea": state["idea"], "answer": answer}, "budget_json": {"estimated_usd": 0.0}})
+    emit(run_id, "agent_started", {"agent": "evidence-matcher"})
+    emit(run_id, "tool_call", {"tool": "project-market-snapshot", "cards": len(cards), "source_types": sorted(source_types)})
+    emit(run_id, "cost_update", {"estimated_usd": 0.0, "cache_hits": 0})
+    verdict = await call_service(VERDICT_URL, "POST", "/verdict", json_body=evaluation)
+    await call_service(PROFILE_URL, "POST", "/verdicts", json_body=verdict)
+    state.update({"state": "done", "verdict": verdict, "results": cards})
+    save_run_state(run_id, state)
+    await call_service(PROFILE_URL, "PUT", f"/runs/{run_id}", json_body={"user_id": uid, "idea_id": idea_id, "mode": "validate", "state": "done", "state_json": {"idea": state["idea"], "answer": answer}, "budget_json": {"estimated_usd": 0.0}})
+    emit(run_id, "done", {"verdict": verdict["verdict"], "idea_id": idea_id, "version": version})
+    return state
+
+
+@app.post("/validate")
+async def validate(body: ValidateRequest, user: dict[str, str] = Depends(current_user)):
+    run_id = str(uuid4())
+    state = {"run_id": run_id, "user_id": user["id"], "mode": "validate", "state": "needs_answer", "idea": body.idea, "audience": body.audience or ""}
+    save_run_state(run_id, state)
+    await call_service(PROFILE_URL, "PUT", f"/runs/{run_id}", json_body={"user_id": user["id"], "idea_id": None, "mode": "validate", "state": "needs_answer", "state_json": {"idea": body.idea, "audience": body.audience or ""}, "budget_json": {"estimated_usd": 0.0}})
+    emit(run_id, "agent_started", {"agent": "intake", "idea": body.idea[:80]})
+    emit(run_id, "needs_answer", {"question": "Who will use this first, and how will they find it?"})
+    RUNS.labels("validate").inc()
+    if body.audience:
+        return await evaluate_run(run_id, state, body.audience)
+    return state | {"question": "Who will use this first, and how will they find it?"}
+
+
+@app.post("/runs/{run_id}/answer")
+async def answer(run_id: str, body: AnswerRequest, user: dict[str, str] = Depends(current_user)):
+    state = read_run_state(run_id, user["id"])
+    if state["mode"] != "validate" or state["state"] != "needs_answer":
+        raise HTTPException(409, "This run is not waiting for an answer")
+    return await evaluate_run(run_id, state, body.answer)
+
+
+@app.get("/runs/{run_id}")
+async def get_run(run_id: str, user: dict[str, str] = Depends(current_user)):
+    state = read_run_state(run_id, user["id"])
+    if state.get("state") == "done":
+        return state
+    stored = await call_service(PROFILE_URL, "GET", f"/runs/{run_id}")
+    return {**state, "persisted": stored}
+
+
+@app.get("/runs/{run_id}/events")
+async def run_events(run_id: str, request: Request, last_event_id: str | None = Header(default=None, alias="Last-Event-ID"), user: dict[str, str] = Depends(current_user)):
+    read_run_state(run_id, user["id"])
+    start = last_event_id or "0-0"
+
+    async def stream():
+        cursor = start
+        end_at = time.monotonic() + 120
+        while time.monotonic() < end_at:
+            if await request.is_disconnected():
+                break
+            rows = await asyncio.to_thread(redis_client().xread, {f"run:{run_id}:events": cursor}, count=100, block=3000)
+            if not rows:
+                yield ": keep-alive\n\n"
+                continue
+            for _stream_name, messages in rows:
+                for event_id, fields in messages:
+                    cursor = event_id
+                    yield f"id: {event_id}\nevent: {fields['event']}\ndata: {fields['data']}\n\n"
+                    if fields["event"] == "done":
+                        return
+
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/runs/{run_id}/approve")
+async def approve(run_id: str, body: ApprovalRequest, user: dict[str, str] = Depends(current_user)):
+    state = read_run_state(run_id, user["id"])
+    if state.get("state") != "needs_approval":
+        raise HTTPException(409, "Run is not waiting for approval")
+    decision = await call_service(PROFILE_URL, "PUT", f"/approvals/{state['approval_id']}", json_body={"decision": body.decision})
+    state.update({"state": "approved" if body.decision else "declined", "approval": decision})
+    if body.decision and state.get("mode") == "discover":
+        state["results"] = search_cards(state.get("niche", ""), int(state.get("limit", 12)))
+        state["state"] = "done"
+    save_run_state(run_id, state)
+    if state["state"] == "done":
+        emit(run_id, "done", {"approval": "approved", "result_count": len(state.get("results", []))})
+    else:
+        emit(run_id, "done", {"approval": "declined"})
+    return state
+
+
+@app.get("/ideas")
+async def ideas(user: dict[str, str] = Depends(current_user)):
+    return await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/ideas")
+
+
+@app.get("/ideas/{idea_id}/versions")
+async def idea_versions(idea_id: str, user: dict[str, str] = Depends(current_user)):
+    return await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/ideas/{idea_id}/versions")
+
+
+@app.get("/compare")
+async def compare(a: str, b: str, user: dict[str, str] = Depends(current_user)):
+    return await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/compare", params={"a": a, "b": b})
+
+
+@app.post("/ideas/{idea_id}/whatif")
+async def what_if(idea_id: str, body: WhatIfRequest, user: dict[str, str] = Depends(current_user)):
+    history = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/ideas/{idea_id}/versions")
+    if not history:
+        raise HTTPException(404, "Idea not found")
+    latest = next((row for row in history if row.get("version") == max(item.get("version", 0) for item in history)), history[0])
+    run_id = latest.get("body", {}).get("run_id")
+    state = read_run_state(run_id, user["id"]) if run_id else None
+    evaluation = (state or {}).get("evaluation")
+    if not evaluation:
+        return {"available": False, "reason": "No evidence-backed scores are available for a what-if calculation."}
+    proposal = await call_service(VERDICT_URL, "POST", "/whatif", json_body=evaluation)
+    return {"available": proposal is not None, "proposal": proposal, "requested_change": body.change}
+
+
+@app.post("/ideas/{idea_id}/challenge")
+async def challenge(idea_id: str, body: ChallengeRequest, user: dict[str, str] = Depends(current_user)):
+    history = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/ideas/{idea_id}/versions")
+    if not history:
+        raise HTTPException(404, "Idea not found")
+    record = {"challenge_id": str(uuid4()), "idea_id": idea_id, "user_id": user["id"], "dimension": body.dimension, "claim": body.claim, "state": "queued_for_critic", "created_at": int(time.time())}
+    client = redis_client()
+    key = f"idea:{idea_id}:challenges"
+    client.rpush(key, json.dumps(record, separators=(",", ":")))
+    client.expire(key, 30 * 86400)
+    return {**record, "message": "Challenge saved. Critic review is not connected in Phase 5; the verdict has not changed."}
+
+
+@app.get("/runs/{run_id}/approvals")
+async def run_approvals(run_id: str, user: dict[str, str] = Depends(current_user)):
+    read_run_state(run_id, user["id"])
+    return await call_service(PROFILE_URL, "GET", f"/runs/{run_id}/approvals")
