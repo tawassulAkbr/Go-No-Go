@@ -1,3 +1,117 @@
-from platform_stub import create_app
+"""Internal knowledge-base API. Public traffic enters through the gateway."""
 
-app = create_app("kb")
+import json
+import os
+from datetime import date
+from functools import lru_cache
+from pathlib import Path
+
+import redis
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from qdrant_client import QdrantClient
+
+from .retrieval import Retrieval, load_cards
+
+SNAPSHOT = Path(os.getenv("SNAPSHOT_PATH", Path(__file__).resolve().parents[3] / "data/snapshot/cards.jsonl.gz"))
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class Filters(StrictModel):
+    source: str | None = None
+    niche: str | None = None
+    date_from: date | None = None
+    date_to: date | None = None
+
+
+class SearchRequest(StrictModel):
+    query: str = Field(min_length=2, max_length=500)
+    k: int = Field(default=10, ge=1, le=50)
+    filters: Filters = Field(default_factory=Filters)
+
+
+class EvidenceItem(StrictModel):
+    evidence_id: str
+    card_id: str
+    quote: str
+    source: str
+    url: str
+    retrieved_at: str
+    score: float
+
+
+class SearchResponse(StrictModel):
+    evidence: list[EvidenceItem]
+    kb_version: str
+    cache_hit: bool
+
+
+class CrossEncoder:
+    """Lazy loading avoids downloading the model during tests and health checks."""
+
+    def __init__(self):
+        self._model = None
+
+    def score(self, pairs: list[tuple[str, str]]) -> list[float]:
+        if self._model is None:
+            from fastembed.rerank.cross_encoder import TextCrossEncoder
+
+            self._model = TextCrossEncoder("Xenova/ms-marco-MiniLM-L-6-v2", cache_dir=os.getenv("FASTEMBED_CACHE_PATH"))
+        return list(self._model.rerank(pairs[0][0], [text for _, text in pairs]))
+
+
+@lru_cache(maxsize=1)
+def retrieval() -> Retrieval:
+    qdrant = QdrantClient(url=os.environ["QDRANT_URL"], timeout=15) if os.getenv("QDRANT_URL") else None
+    return Retrieval(load_cards(SNAPSHOT), qdrant)
+
+
+reranker = CrossEncoder()
+app = FastAPI(title="Knowledge Base", version="1.0")
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "kb"}
+
+
+@app.get("/ready")
+def ready():
+    try:
+        index = retrieval()
+        if index.qdrant is None or not index.qdrant.collection_exists("idea_cards_v1"):
+            raise RuntimeError("Qdrant index unavailable")
+        return {"status": "ready", "cards": len(index.cards)}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Knowledge base unavailable: {type(exc).__name__}") from exc
+
+
+@app.get("/stats")
+def stats():
+    try:
+        return retrieval().stats()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Snapshot unavailable: {type(exc).__name__}") from exc
+
+
+@app.post("/search", response_model=SearchResponse)
+def search(request: SearchRequest):
+    if request.filters.date_from and request.filters.date_to and request.filters.date_from > request.filters.date_to:
+        raise HTTPException(status_code=422, detail="date_from must not exceed date_to")
+    try:
+        index = retrieval()
+        key = "kb:" + index.version + ":" + request.model_dump_json()
+        cache = redis.Redis.from_url(os.environ["REDIS_URL"], socket_timeout=1) if os.getenv("REDIS_URL") else None
+        cached = cache.get(key) if cache else None
+        if cached:
+            return SearchResponse.model_validate({**json.loads(cached), "cache_hit": True})
+        evidence = index.search(request.query, request.k, request.filters.model_dump(), mode="reranked", reranker=reranker)
+        result = SearchResponse(evidence=[EvidenceItem.model_validate(item) for item in evidence], kb_version=index.version, cache_hit=False)
+        if cache:
+            cache.setex(key, 600, result.model_dump_json())
+        return result
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Search unavailable: {type(exc).__name__}") from exc
