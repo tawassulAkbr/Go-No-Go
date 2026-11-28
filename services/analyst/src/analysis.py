@@ -10,7 +10,7 @@ import numpy as np
 from contracts import Card
 
 TOKEN = re.compile(r"[a-z][a-z0-9]{2,}")
-STOP = {"the", "and", "for", "with", "from", "that", "this", "your", "you", "are", "app", "new", "using", "show", "made", "tool", "code", "open", "source", "can", "was", "has", "have", "how", "all", "one", "its", "our", "but", "not", "use", "used", "some", "more", "into", "what", "why", "who", "when", "where", "now", "get", "just", "like", "any", "about", "than", "out", "here"}
+STOP = {"the", "and", "for", "with", "from", "that", "this", "your", "you", "are", "app", "new", "using", "show", "made", "tool", "code", "open", "source", "can", "was", "has", "have", "how", "all", "one", "its", "our", "but", "not", "use", "used", "some", "more", "into", "what", "why", "who", "when", "where", "now", "get", "just", "like", "any", "about", "than", "out", "here", "https", "http", "www", "com", "org", "net", "github", "gitlab", "html", "readme"}
 DIMENSIONS = 512
 
 
@@ -32,6 +32,17 @@ def _slope(counts: list[int]) -> float:
     if len(counts) < 2:
         return 0.0
     return float(np.polyfit(x, counts, 1)[0])
+
+
+def _recent_months(last: str | None, count: int = 12) -> list[str]:
+    if last is None:
+        return []
+    year, month = map(int, last.split("-"))
+    result = []
+    for offset in range(count - 1, -1, -1):
+        index = year * 12 + month - 1 - offset
+        result.append(f"{index // 12:04d}-{index % 12 + 1:02d}")
+    return result
 
 
 def recompute(cards: list[Card], cluster_count: int = 8) -> dict:
@@ -70,14 +81,16 @@ def recompute(cards: list[Card], cluster_count: int = 8) -> dict:
         name = " / ".join(distinctive[:2]).title() or f"Niche {n + 1}"
         niche_id = f"niche_{n + 1}"
         monthly = Counter(_month(card.published_at) for card in members if card.published_at)
-        months = sorted(monthly)
-        series = [{"month": month, "launches": monthly[month], "mentions": monthly[month]}
+        months = _recent_months(newest)
+        # This snapshot contains launches/listings but no independent mention counts.
+        series = [{"month": month, "launches": monthly[month], "mentions": 0}
                   for month in months]
-        slope = _slope([monthly[month] for month in months[-12:]])
+        slope = _slope([monthly[month] for month in months])
         label = "saturated" if len(members) >= 100 and slope <= 0 else "rising" if slope > 0.25 else "flat"
         niches.append({"id": niche_id, "name": name, "size": len(members),
                        "trend_slope": round(slope, 3), "trend_label": label})
         trends[niche_id] = {"niche_id": niche_id, "as_of": newest, "months": series,
+                            "mentions_available": False,
                             "trend_label": label, "trend_slope": round(slope, 3)}
     gaps = detect_gaps(cards, labels)
     return {"niches": niches, "trends": trends, "gaps": gaps, "cards": len(cards)}
