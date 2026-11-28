@@ -52,11 +52,13 @@ test('creates an account with the gateway registration endpoint', async () => {
   render(<App />)
   fireEvent.click(screen.getByRole('button', { name: /create an account/i }))
   fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Alex Khan' } })
+  fireEvent.change(screen.getByLabelText(/Your skills/), { target: { value: 'Python, research' } })
   fireEvent.change(screen.getByLabelText('Email address'), { target: { value: user.email } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secure-password' } })
   fireEvent.click(screen.getByRole('button', { name: /create account/i }))
   await screen.findByText(/your saved ideas and public market signals/i)
   expect(fetchMock).toHaveBeenCalledWith('/api/auth/register', expect.objectContaining({ method: 'POST' }))
+  expect(fetchMock).toHaveBeenCalledWith('/api/auth/register', expect.objectContaining({ body: expect.stringContaining('Python') }))
 })
 
 test('searches the collected public snapshot and links to the original record', async () => {
@@ -118,4 +120,19 @@ test('sign out clears the local bearer token', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
   expect(window.localStorage.getItem('gonogo-access-token')).toBeNull()
   expect(screen.getByRole('button', { name: /sign in/i })).toBeTruthy()
+})
+
+test('appearance choice persists when the user switches to dark theme', () => {
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }))
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(window.localStorage.getItem('gonogo-theme')).toBe('dark')
+})
+
+test('shows suggestions from the authenticated profile', async () => {
+  apiMock({ 'GET /api/market/recommended': () => json({ source: 'project_snapshot', based_on: { skills: ['React'], interests: ['education'] }, results: [card] }) })
+  render(<App />); await signIn()
+  fireEvent.click(screen.getByRole('button', { name: /discover/i }))
+  expect(await screen.findByText('Explore what fits you')).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Study planner' })).toBeTruthy()
 })
