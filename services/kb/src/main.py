@@ -10,10 +10,12 @@ import redis
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from qdrant_client import QdrantClient
+from contracts import Card
+from foundation import connect
 
 from .retrieval import Retrieval, load_cards
 
-SNAPSHOT = Path(os.getenv("SNAPSHOT_PATH", Path(__file__).resolve().parents[3] / "data/snapshot/cards.jsonl.gz"))
+SNAPSHOT = Path(os.environ["SNAPSHOT_PATH"]) if os.getenv("SNAPSHOT_PATH") else Path(__file__).resolve().parents[3] / "data/snapshot/cards.jsonl.gz"
 
 
 class StrictModel(BaseModel):
@@ -66,7 +68,12 @@ class CrossEncoder:
 @lru_cache(maxsize=1)
 def retrieval() -> Retrieval:
     qdrant = QdrantClient(url=os.environ["QDRANT_URL"], timeout=15) if os.getenv("QDRANT_URL") else None
-    return Retrieval(load_cards(SNAPSHOT), qdrant)
+    if os.getenv("POSTGRES_PASSWORD") or os.getenv("DATABASE_URL"):
+        with connect() as db:
+            cards = [Card.model_validate(row["card"]) for row in db.execute("SELECT card FROM cards ORDER BY id")]
+    else:
+        cards = load_cards(SNAPSHOT)
+    return Retrieval(cards, qdrant)
 
 
 reranker = CrossEncoder()
@@ -97,6 +104,12 @@ def stats():
         raise HTTPException(status_code=503, detail=f"Snapshot unavailable: {type(exc).__name__}") from exc
 
 
+@app.post("/refresh")
+def refresh():
+    retrieval.cache_clear()
+    return {"cards": len(retrieval().cards), "kb_version": retrieval().version}
+
+
 @app.post("/search", response_model=SearchResponse)
 def search(request: SearchRequest):
     if request.filters.date_from and request.filters.date_to and request.filters.date_from > request.filters.date_to:
@@ -105,13 +118,20 @@ def search(request: SearchRequest):
         index = retrieval()
         key = "kb:" + index.version + ":" + request.model_dump_json()
         cache = redis.Redis.from_url(os.environ["REDIS_URL"], socket_timeout=1) if os.getenv("REDIS_URL") else None
-        cached = cache.get(key) if cache else None
+        try:
+            cached = cache.get(key) if cache else None
+        except redis.RedisError:
+            cache = None
+            cached = None
         if cached:
             return SearchResponse.model_validate({**json.loads(cached), "cache_hit": True})
         evidence = index.search(request.query, request.k, request.filters.model_dump(), mode="reranked", reranker=reranker)
         result = SearchResponse(evidence=[EvidenceItem.model_validate(item) for item in evidence], kb_version=index.version, cache_hit=False)
         if cache:
-            cache.setex(key, 600, result.model_dump_json())
+            try:
+                cache.setex(key, 600, result.model_dump_json())
+            except redis.RedisError:
+                pass
         return result
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Search unavailable: {type(exc).__name__}") from exc
