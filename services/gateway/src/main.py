@@ -82,12 +82,28 @@ class ApprovalRequest(StrictModel):
 
 
 class ChallengeRequest(StrictModel):
-    dimension: str
+    dimension: Dimension
     claim: str = Field(min_length=5, max_length=1000)
 
 
 class WhatIfRequest(StrictModel):
     change: str | None = Field(default=None, max_length=500)
+
+
+class IdeaWrite(StrictModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(min_length=1, max_length=4000)
+    audience: str = Field(default="", max_length=300)
+    source: str = Field(default="student", max_length=80)
+    run_id: str | None = Field(default=None, max_length=64)
+    evidence: list[dict[str, Any]] = Field(default_factory=list, max_length=30)
+
+    @field_validator("name", "description")
+    @classmethod
+    def nonblank_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("value cannot be blank")
+        return value.strip()
 
 
 class RateLimiter:
@@ -447,6 +463,16 @@ async def approve(run_id: str, body: ApprovalRequest, user: dict[str, str] = Dep
 @app.get("/ideas")
 async def ideas(user: dict[str, str] = Depends(current_user)):
     return await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/ideas")
+
+
+@app.post("/ideas", status_code=201)
+async def save_idea(body: IdeaWrite, user: dict[str, str] = Depends(current_user)):
+    return await call_service(PROFILE_URL, "POST", f"/users/{user['id']}/ideas", json_body=body.model_dump(mode="json"))
+
+
+@app.post("/ideas/{idea_id}/versions", status_code=201)
+async def create_version(idea_id: str, body: IdeaWrite, user: dict[str, str] = Depends(current_user)):
+    return await call_service(PROFILE_URL, "POST", f"/users/{user['id']}/ideas/{idea_id}/versions", json_body=body.model_dump(mode="json"))
 
 
 @app.get("/ideas/{idea_id}/versions")
