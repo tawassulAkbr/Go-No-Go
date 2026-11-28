@@ -22,7 +22,10 @@ def test_toy_niches_have_named_trends_and_monthly_counts():
     assert niche["size"] == 4
     assert "Budget" in niche["name"]
     assert niche["trend_label"] in {"rising", "flat", "saturated"}
-    assert result["trends"][niche["id"]]["months"][0]["launches"] == 1
+    monthly = result["trends"][niche["id"]]["months"]
+    assert monthly[-1]["launches"] == 1
+    assert monthly[-1]["mentions"] == 0
+    assert len(monthly) == 12
 
 
 def test_recurring_explicit_gap_has_evidence_ids():
