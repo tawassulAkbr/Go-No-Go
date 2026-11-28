@@ -10,6 +10,11 @@ type Idea = { id: string; name: string; category: string; description: string; v
 type Profile = { skills: string; hours: string; weeks: string; team: string; compute: string; goal: string; interests: string }
 type Approval = { runId: string; cost: number; reason: string }
 type RunResponse = { run_id: string; state: string; question?: string; approval_id?: string; estimated_usd?: number; results?: MarketCard[]; verdict?: Record<string, unknown>; idea?: string; idea_id?: string; version?: number }
+type JsonRecord = Record<string, unknown>
+
+function asRecord(value: unknown): JsonRecord { return value && typeof value === 'object' && !Array.isArray(value) ? value as JsonRecord : {} }
+function fieldText(record: JsonRecord, key: string, fallback = ''): string { const value = record[key]; return value == null ? fallback : String(value) }
+function fieldNumber(record: JsonRecord, key: string, fallback = 0): number { const value = Number(record[key]); return Number.isFinite(value) ? value : fallback }
 
 const defaultProfile: Profile = { skills: '', hours: '10', weeks: '8', team: 'Solo', compute: 'Laptop', goal: 'Portfolio', interests: '' }
 const dimensionNames: Record<string, string> = { demand_pain: 'Demand & pain', competition: 'Competition', differentiation: 'Differentiation', feasibility: 'Feasibility', risk: 'Risk', learning: 'Learning value' }
@@ -19,18 +24,28 @@ function parseProfile(value: Record<string, unknown>): Profile {
   return { skills: Array.isArray(value.skills) ? value.skills.join(', ') : '', hours: String(value.hours_per_week ?? 10), weeks: String(value.weeks_available ?? 8), team: Number(value.team_size) > 1 ? `${value.team_size} people` : 'Solo', compute: value.compute === 'free_gpu' ? 'Cloud credits' : value.compute === 'paid' ? 'Paid compute' : 'Laptop', goal: value.goal === 'course_project' ? 'Course project' : String(value.goal || 'portfolio').replace(/^./, ch => ch.toUpperCase()), interests: Array.isArray(value.interests) ? value.interests.join(', ') : '' }
 }
 
-function toIdea(row: Record<string, any>): Idea {
-  const body = (row.body || row) as Record<string, any>
-  const verdict = (row.verdict || body.verdicts?.[0]?.verdict || body.verdict || {}) as Record<string, any>
+function toIdea(row: JsonRecord): Idea {
+  const body = asRecord(row.body ?? row)
+  const storedVerdicts = Array.isArray(body.verdicts) ? body.verdicts : []
+  const firstStoredVerdict = asRecord(storedVerdicts[0])
+  const verdict = asRecord(row.verdict ?? firstStoredVerdict.verdict ?? body.verdict)
   const rawScores = Array.isArray(verdict.scores) ? verdict.scores : []
-  const dimensions = rawScores.map((score: Record<string, any>) => ({ name: dimensionNames[score.dimension] || score.dimension, score: Number(score.score || 0), confidence: Number(score.confidence || 0), reason: String(score.reason || 'No model score is available; the engine abstained.'), evidenceIds: score.evidence_ids || [], abstained: Boolean(score.abstained) }))
+  const dimensions = rawScores.map((item: unknown) => {
+    const score = asRecord(item)
+    const key = fieldText(score, 'dimension')
+    return { name: dimensionNames[key] || key, score: fieldNumber(score, 'score'), confidence: fieldNumber(score, 'confidence'), reason: fieldText(score, 'reason', 'No model score is available; the engine abstained.'), evidenceIds: Array.isArray(score.evidence_ids) ? score.evidence_ids.map(String) : [], abstained: Boolean(score.abstained) }
+  })
   const rawEvidence = Array.isArray(body.evidence) ? body.evidence : []
-  const evidence = rawEvidence.filter((card: any) => card && card.url && card.name).map((card: any) => ({ id: String(card.id || ''), name: String(card.name), summary: String(card.summary || ''), problem: String(card.problem || ''), customer: String(card.customer || 'Unspecified'), niche_tags: card.niche_tags || [], source: String(card.source || 'unknown'), url: String(card.url), published_at: card.published_at || null }))
-  const outcome = String(verdict.verdict || 'INSUFFICIENT_EVIDENCE').replaceAll('_', ' ') as Verdict
-  return { id: String(row.idea_id || body.idea_id || body.id || ''), name: String(body.name || body.idea || 'Untitled idea'), category: String(body.category || body.source || 'Your idea'), description: String(body.description || body.idea || ''), verdict: outcome, score: verdict.score == null ? null : Number(verdict.score), date: row.created_at ? new Date(row.created_at).toLocaleDateString() : `Version ${row.version || 1}`, dimensions, version: Number(row.version || verdict.version || 1), sourceCount: evidence.length, confidence: Number(verdict.confidence || 0), stability: verdict.stability === 'BORDERLINE' ? 'BORDERLINE' : 'STABLE', weights: verdict.weights || {}, gates: verdict.gates || {}, missing: verdict.missing_evidence || [], evidence, runId: String(body.run_id || verdict.run_id || '') }
+  const evidence = rawEvidence.map(asRecord).filter(card => card.url && card.name).map(card => ({ id: fieldText(card, 'id'), name: fieldText(card, 'name'), summary: fieldText(card, 'summary'), problem: fieldText(card, 'problem'), customer: fieldText(card, 'customer', 'Unspecified'), niche_tags: Array.isArray(card.niche_tags) ? card.niche_tags.map(String) : [], source: fieldText(card, 'source', 'unknown'), url: fieldText(card, 'url'), published_at: fieldText(card, 'published_at') || null }))
+  const rawVerdict = fieldText(verdict, 'verdict', 'INSUFFICIENT_EVIDENCE')
+  const scoreValue = verdict.score == null ? null : fieldNumber(verdict, 'score')
+  const weights = asRecord(verdict.weights) as Record<string, number>
+  const gates = asRecord(verdict.gates) as Record<string, Gate>
+  const missing = Array.isArray(verdict.missing_evidence) ? verdict.missing_evidence.map(String) : []
+  return { id: fieldText(row, 'idea_id') || fieldText(body, 'idea_id') || fieldText(body, 'id'), name: fieldText(body, 'name') || fieldText(body, 'idea', 'Untitled idea'), category: fieldText(body, 'category') || fieldText(body, 'source', 'Your idea'), description: fieldText(body, 'description') || fieldText(body, 'idea'), verdict: rawVerdict.replaceAll('_', ' ') as Verdict, score: scoreValue, date: row.created_at ? new Date(String(row.created_at)).toLocaleDateString() : `Version ${fieldNumber(row, 'version', 1)}`, dimensions, version: fieldNumber(row, 'version', fieldNumber(verdict, 'version', 1)), sourceCount: evidence.length, confidence: fieldNumber(verdict, 'confidence'), stability: verdict.stability === 'BORDERLINE' ? 'BORDERLINE' : 'STABLE', weights, gates, missing, evidence, runId: fieldText(body, 'run_id') || fieldText(verdict, 'run_id') }
 }
 
-function toMarketCard(card: Record<string, any>): MarketCard { return { id: String(card.id), name: String(card.name), summary: String(card.summary || ''), problem: String(card.problem || ''), customer: String(card.customer || 'Unspecified'), niche_tags: card.niche_tags || [], source: String(card.source), url: String(card.url), published_at: card.published_at || null } }
+function toMarketCard(card: JsonRecord): MarketCard { return { id: fieldText(card, 'id'), name: fieldText(card, 'name'), summary: fieldText(card, 'summary'), problem: fieldText(card, 'problem'), customer: fieldText(card, 'customer', 'Unspecified'), niche_tags: Array.isArray(card.niche_tags) ? card.niche_tags.map(String) : [], source: fieldText(card, 'source'), url: fieldText(card, 'url'), published_at: fieldText(card, 'published_at') || null } }
 
 function uiProfile(profile: Profile, userId: string) {
   return { user_id: userId, skills: profile.skills.split(',').map(item => item.trim()).filter(Boolean), hours_per_week: Number(profile.hours), weeks_available: Number(profile.weeks), team_size: profile.team === 'Solo' ? 1 : Number.parseInt(profile.team, 10) || 2, compute: profile.compute === 'Cloud credits' ? 'free_gpu' : profile.compute === 'Paid compute' ? 'paid' : 'laptop', goal: profile.goal === 'Startup' ? 'startup' : profile.goal === 'Course project' ? 'course_project' : 'portfolio', interests: profile.interests.split(',').map(item => item.trim()).filter(Boolean) }
@@ -81,7 +96,7 @@ export default function App() {
     if (!signedIn || !user) return
     let disposed = false
     setBooting(true); setApiMessage('')
-    Promise.all([apiRequest<Record<string, unknown>>('/profile'), apiRequest<Record<string, any>[]>('/ideas')]).then(([remoteProfile, records]) => {
+    Promise.all([apiRequest<Record<string, unknown>>('/profile'), apiRequest<JsonRecord[]>('/ideas')]).then(([remoteProfile, records]) => {
       if (disposed) return
       setProfile(parseProfile(remoteProfile))
       const loaded = (Array.isArray(records) ? records : []).map(toIdea)
@@ -93,7 +108,7 @@ export default function App() {
       else setApiMessage(error instanceof Error ? error.message : 'Could not load your workspace.')
     }).finally(() => { if (!disposed) setBooting(false) })
     return () => { disposed = true }
-  }, [signedIn, user?.id])
+  }, [signedIn, user])
 
   function notify(message: string) { setToast(message); window.setTimeout(() => setToast(''), 2800) }
   function go(next: Page) { setPage(next); if (next !== 'Validate') setValidationStep('input') }
@@ -149,7 +164,7 @@ export default function App() {
   async function answerClarifier() {
     if (!runId || clarifier.trim().length < 2) return
     setLoading(true); setValidationStep('running')
-    try { const run = await apiRequest<RunResponse>(`/runs/${encodeURIComponent(runId)}/answer`, { method: 'POST', body: { answer: clarifier.trim() } }); applyRun(run); const history = await apiRequest<Record<string, any>[]>('/ideas'); setIdeas(history.map(toIdea)) }
+    try { const run = await apiRequest<RunResponse>(`/runs/${encodeURIComponent(runId)}/answer`, { method: 'POST', body: { answer: clarifier.trim() } }); applyRun(run); const history = await apiRequest<JsonRecord[]>('/ideas'); setIdeas(history.map(toIdea)) }
     catch (error) { setValidationStep('clarify'); handleError(error) }
     finally { setLoading(false) }
   }
@@ -170,7 +185,7 @@ export default function App() {
     setLoading(true)
     try {
       await apiRequest('/ideas', { method: 'POST', body: { name: card.name, description: card.summary || card.problem, audience: card.customer, source: card.source, evidence: [card] } })
-      const history = await apiRequest<Record<string, any>[]>('/ideas'); setIdeas(history.map(toIdea)); notify('Market example saved to your workspace.')
+      const history = await apiRequest<JsonRecord[]>('/ideas'); setIdeas(history.map(toIdea)); notify('Market example saved to your workspace.')
     } catch (error) { handleError(error) }
     finally { setLoading(false) }
   }
@@ -186,7 +201,7 @@ export default function App() {
 
   async function refreshHistory() {
     setBooting(true)
-    try { const rows = await apiRequest<Record<string, any>[]>('/ideas'); const loaded = rows.map(toIdea); setIdeas(loaded) }
+    try { const rows = await apiRequest<JsonRecord[]>('/ideas'); const loaded = rows.map(toIdea); setIdeas(loaded) }
     catch (error) { handleError(error) }
     finally { setBooting(false) }
   }
@@ -194,7 +209,7 @@ export default function App() {
   async function loadCompare() {
     if (!compareA || !compareB || compareA === compareB) { setComparison(null); return }
     try {
-      const result = await apiRequest<{ a: Record<string, any>; b: Record<string, any> }>(`/compare?a=${encodeURIComponent(compareA)}&b=${encodeURIComponent(compareB)}`)
+      const result = await apiRequest<{ a: JsonRecord; b: JsonRecord }>(`/compare?a=${encodeURIComponent(compareA)}&b=${encodeURIComponent(compareB)}`)
       setComparison([toIdea(result.a), toIdea(result.b)])
     } catch (error) { handleError(error); setComparison(null) }
   }
