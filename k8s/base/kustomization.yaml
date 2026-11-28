@@ -23,5 +23,8 @@ configMapGenerator:
   - QDRANT_URL=http://qdrant:6333
   - TOOLS_URL=http://tools:8000
   - API_BASE=/api
+- name: verdict-config
+  files:
+  - verdict.yaml=config/verdict.yaml
 generatorOptions:
   disableNameSuffixHash: true
