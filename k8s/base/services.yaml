@@ -324,6 +324,10 @@ spec:
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        env:
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef: { name: platform-secrets, key: POSTGRES_PASSWORD }
         ports: [{ containerPort: 8000 }]
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
@@ -334,8 +338,8 @@ spec:
           initialDelaySeconds: 5
           periodSeconds: 10
         resources:
-          requests: { cpu: 25m, memory: 64Mi }
-          limits: { cpu: 250m, memory: 256Mi }
+          requests: { cpu: 100m, memory: 256Mi }
+          limits: { cpu: 1000m, memory: 1Gi }
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
@@ -370,6 +374,10 @@ spec:
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        env:
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef: { name: platform-secrets, key: POSTGRES_PASSWORD }
         ports: [{ containerPort: 8000 }]
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
@@ -380,8 +388,8 @@ spec:
           initialDelaySeconds: 5
           periodSeconds: 10
         resources:
-          requests: { cpu: 25m, memory: 64Mi }
-          limits: { cpu: 250m, memory: 256Mi }
+          requests: { cpu: 100m, memory: 128Mi }
+          limits: { cpu: 1000m, memory: 512Mi }
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }

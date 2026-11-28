@@ -21,6 +21,8 @@ configMapGenerator:
   - VERDICT_URL=http://verdict:8000
   - REDIS_URL=redis://redis:6379
   - QDRANT_URL=http://qdrant:6333
+  - KB_URL=http://kb:8000
+  - ANALYST_URL=http://analyst:8000
   - TOOLS_URL=http://tools:8000
   - API_BASE=/api
   - PROFILE_URL=http://profile:8000
