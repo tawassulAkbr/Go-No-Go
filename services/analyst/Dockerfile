@@ -4,8 +4,9 @@ WORKDIR /build
 COPY libs/contracts /build/contracts
 COPY libs/platform_stub /build/platform_stub
 COPY libs/tracing /build/tracing
+COPY libs/foundation /build/foundation
 COPY services/analyst/requirements.txt /build/requirements.txt
-RUN pip install --no-cache-dir --prefix=/install -r requirements.txt /build/contracts /build/tracing /build/platform_stub
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt /build/contracts /build/tracing /build/platform_stub /build/foundation
 
 FROM ${PYTHON_IMAGE}
 WORKDIR /app
