@@ -6,10 +6,11 @@ M1 is the browser entry point. Ingress adds the public prefix `/api` and strips 
 
 | Method and path | Request and result |
 |---|---|
-| POST /auth/register | Register an account using email and password. |
+| POST /auth/register | Register with email and password plus optional skills and interests, which are stored in the new profile. |
 | POST /auth/login | Authenticate and return an access token. |
 | GET /profile, PUT /profile | Read or update the authenticated student's Profile. |
 | GET /market/search?q={query} | Search the committed Phase 4 project snapshot and return normalized cards with original source URLs. |
+| GET /market/recommended | Rank snapshot cards against the signed-in user's saved skills and interests. |
 | POST /discover | Search the committed snapshot. `deep_search: true` records a user approval request; external collection is not connected in Phase 5. |
 | POST /validate | Start an idea run and ask a clarifying question (or evaluate immediately when `audience` is provided). |
 | GET /runs/{id} | Read status and the result when available. |
