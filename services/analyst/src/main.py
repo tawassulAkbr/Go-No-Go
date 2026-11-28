@@ -1,3 +1,64 @@
-from platform_stub import create_app
+"""Internal niche and trend analyst API."""
 
-app = create_app("analyst")
+import gzip
+import os
+from functools import lru_cache
+from pathlib import Path
+
+from contracts import Card
+from fastapi import FastAPI, HTTPException, Query
+
+from .analysis import recompute as analyse
+
+SNAPSHOT = Path(os.getenv("SNAPSHOT_PATH", Path(__file__).resolve().parents[3] / "data/snapshot/cards.jsonl.gz"))
+app = FastAPI(title="Niche Analyst", version="1.0")
+
+
+def load_cards() -> list[Card]:
+    with gzip.open(SNAPSHOT, "rt", encoding="utf-8") as stream:
+        return [Card.model_validate_json(line) for line in stream if line.strip()]
+
+
+@lru_cache(maxsize=1)
+def state() -> dict:
+    return analyse(load_cards())
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "analyst"}
+
+
+@app.get("/ready")
+def ready():
+    try:
+        data = state()
+        return {"status": "ready", "cards": data["cards"]}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Analyst unavailable: {type(exc).__name__}") from exc
+
+
+@app.get("/niches")
+def niches():
+    return {"niches": state()["niches"], "cards": state()["cards"]}
+
+
+@app.get("/niches/{niche_id}/trend")
+def trend(niche_id: str):
+    result = state()["trends"].get(niche_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Unknown niche")
+    return result
+
+
+@app.get("/gaps")
+def gaps(niche: str | None = Query(default=None, max_length=80)):
+    if niche and niche not in state()["trends"]:
+        raise HTTPException(status_code=404, detail="Unknown niche")
+    return {"gaps": [gap for gap in state()["gaps"] if not niche or gap["niche"] == niche]}
+
+
+@app.post("/recompute")
+def recompute():
+    state.cache_clear()
+    return {"cards": state()["cards"], "niches": len(state()["niches"])}
