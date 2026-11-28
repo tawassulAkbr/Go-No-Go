@@ -96,6 +96,14 @@ def test_project_snapshot_search_returns_source_links(client):
     assert all(card.get("source") and card.get("url") for card in cards)
 
 
+def test_recommendations_rank_profile_skills_over_unrelated_cards(monkeypatch):
+    monkeypatch.setattr(gateway, "market_cards", lambda: [
+        {"id": "a", "name": "Recipe book", "summary": "Cooking", "niche_tags": ["food"], "published_at": "2026-01-01"},
+        {"id": "b", "name": "Python study planner", "summary": "Python learning", "niche_tags": ["education"], "published_at": "2025-01-01"},
+    ])
+    assert gateway.recommend_cards(["Python"], ["education"], 2)[0]["id"] == "b"
+
+
 def test_unknown_request_fields_are_rejected():
     with pytest.raises(Exception):
         gateway.DiscoverRequest.model_validate({"niche": "education", "admin": True})

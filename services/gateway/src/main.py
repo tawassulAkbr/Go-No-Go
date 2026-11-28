@@ -47,6 +47,8 @@ class Credentials(StrictModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=256)
     name: str | None = Field(default=None, min_length=2, max_length=80)
+    skills: list[str] = Field(default_factory=list, max_length=12)
+    interests: list[str] = Field(default_factory=list, max_length=12)
 
 
 class TokenResponse(StrictModel):
@@ -230,6 +232,22 @@ def search_cards(query: str, limit: int) -> list[dict[str, Any]]:
     return [row[2] for row in ranked[:limit]]
 
 
+def recommend_cards(skills: list[str], interests: list[str], limit: int) -> list[dict[str, Any]]:
+    terms = {term for value in skills + interests for term in re.findall(r"[a-z0-9]{3,}", value.casefold())}
+    if not terms:
+        return search_cards("", limit)
+    ranked = []
+    for card in market_cards():
+        title = str(card.get("name") or "").casefold()
+        tags = " ".join(card.get("niche_tags") or []).casefold()
+        summary = str(card.get("summary") or "").casefold()
+        score = sum(4 * (term in title) + 3 * (term in tags) + (term in summary) for term in terms)
+        if score:
+            ranked.append((score, str(card.get("published_at") or ""), card))
+    ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
+    return [row[2] for row in ranked[:limit]]
+
+
 def auth_header(user: dict[str, str]) -> dict[str, str]:
     return {"X-Internal-User": user["id"]}
 
@@ -305,7 +323,7 @@ def metrics() -> Response:
 async def register(body: Credentials) -> TokenResponse:
     user = await call_service(PROFILE_URL, "POST", "/users", json_body={"email": str(body.email), "password": body.password})
     uid = str(user["id"])
-    default = Profile(user_id=uid, skills=[], hours_per_week=10, weeks_available=8, team_size=1, compute="laptop", goal="portfolio", interests=[])
+    default = Profile(user_id=uid, skills=body.skills, hours_per_week=10, weeks_available=8, team_size=1, compute="laptop", goal="portfolio", interests=body.interests)
     await call_service(PROFILE_URL, "PUT", f"/users/{uid}/profile", json_body=default.model_dump(mode="json"))
     return TokenResponse(access_token=issue_token({"id": uid, "email": str(user["email"])}), expires_in=JWT_TTL_SECONDS, user={"id": uid, "email": str(user["email"])})
 
@@ -334,6 +352,15 @@ def market_search(q: str = "", limit: int = 12, user: dict[str, str] = Depends(c
     if len(q) > 200 or not 1 <= limit <= 50:
         raise HTTPException(422, "Query must be at most 200 characters and limit 1-50")
     return {"source": "project_snapshot", "total": len(market_cards()), "results": search_cards(q, limit)}
+
+
+@app.get("/market/recommended")
+async def market_recommended(limit: int = 8, user: dict[str, str] = Depends(current_user)):
+    if not 1 <= limit <= 20:
+        raise HTTPException(422, "Limit must be 1-20")
+    profile = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/profile")
+    skills, interests = profile.get("skills") or [], profile.get("interests") or []
+    return {"source": "project_snapshot", "based_on": {"skills": skills, "interests": interests}, "results": recommend_cards(skills, interests, limit)}
 
 
 @app.post("/discover")
