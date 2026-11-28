@@ -6,6 +6,7 @@
 ## Implemented
 
 - React, TypeScript and responsive workspace UI with login, account creation, profile, Discover, Validate, live progress, approvals, verdict detail, history, comparison, what-if request and claim challenge flows.
+- Account creation collects skills and interests. Returning users without skills see a profile setup prompt. Discover ranks snapshot cards against saved skills and interests, and refreshes matches after profile edits. The UI supports a persisted light/dark theme.
 - Runtime `/config.js` API address, nginx health/readiness endpoints, and a non-root UI image.
 - Gateway JWT authentication, owner scoped endpoints, strict request models, Redis backed shared rate limits, metrics and Redis stream SSE with replay from `Last-Event-ID`.
 - Discover and Validate use the committed 2,297 card snapshot (Hacker News, crates.io and RubyGems) and preserve original source links.
