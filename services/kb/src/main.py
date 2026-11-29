@@ -51,6 +51,17 @@ class SearchResponse(StrictModel):
     cache_hit: bool
 
 
+class StatsResponse(StrictModel):
+    cards: int = Field(ge=0)
+    sources: dict[str, int]
+    niches: dict[str, int]
+    oldest_fetched_at: str | None
+    newest_fetched_at: str | None
+    stale_percent: float = Field(ge=0, le=100)
+    niches_below_minimum: list[str]
+    kb_version: str
+
+
 class CrossEncoder:
     """Lazy loading avoids downloading the model during tests and health checks."""
 
@@ -96,7 +107,7 @@ def ready():
         raise HTTPException(status_code=503, detail=f"Knowledge base unavailable: {type(exc).__name__}") from exc
 
 
-@app.get("/stats")
+@app.get("/stats", response_model=StatsResponse)
 def stats():
     try:
         return retrieval().stats()
