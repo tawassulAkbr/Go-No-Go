@@ -17,7 +17,7 @@ from prometheus_client import Counter
 from pydantic import BaseModel, Field, model_validator
 from redis import Redis
 
-from .connectors import CONNECTORS, Params, Request, bearer
+from .connectors import CONNECTORS, Params, Request
 from .sanitize import clean, wrapped
 
 app = FastAPI(title="Tool layer")
@@ -240,65 +240,129 @@ class LLM(BaseModel):
 
 @app.post("/llm")
 def llm(body: LLM):
-    headers = bearer("LLM_API_KEY")
-    url = "https://api.openai.com/v1/chat/completions"
-    host = domain(url)
-    rate(host)
-    if not all(
-        os.getenv(k)
-        for k in ("LLM_INPUT_USD_PER_MILLION", "LLM_OUTPUT_USD_PER_MILLION")
-    ):
-        raise HTTPException(503, "Model pricing unavailable")
-    model = os.environ.get("LLM_MODEL", "gpt-4o-mini")
-    payload = {
-        "model": model,
-        "messages": [m.model_dump() for m in body.messages],
-        "max_tokens": body.max_tokens,
-    }
-    if body.output_schema:
-        payload["response_format"] = {
-            "type": "json_schema",
-            "json_schema": {"name": "result", "schema": body.output_schema},
-        }
-    upper = len(json.dumps(payload).encode()) + body.max_tokens + 128
-    key = "llm-budget:" + body.run_id
-    rate_in = float(os.environ["LLM_INPUT_USD_PER_MILLION"])
-    rate_out = float(os.environ["LLM_OUTPUT_USD_PER_MILLION"])
-    reserve(key, upper, limits["llm_tokens_per_run"])
-    cost_key = "cost-micro:" + body.run_id
     from math import ceil
 
-    ceiling = ceil((upper - body.max_tokens) * rate_in + body.max_tokens * rate_out)
-    try:
-        reserve(cost_key, ceiling, limits.get("cost_micro_per_run", 100000))
-    except HTTPException:
-        storage.incrby(key, -upper)
-        raise
-    status, raw, cut, _ = read_remote(
-        Request(url, headers, payload), limits["max_bytes"]
+    # Local Ollama is preferred. Hosted providers are attempted in order when
+    # their credentials are configured; no key is needed for the local model.
+    ollama = os.getenv("OLLAMA_BASE_URL", "").rstrip("/")
+    local_host = urlsplit(ollama).hostname if ollama else None
+    providers = []
+    if ollama and local_host in {
+        "ollama",
+        "host.docker.internal",
+        "host.k3d.internal",
+        "localhost",
+        "127.0.0.1",
+    }:
+        providers.append(
+            (
+                "ollama",
+                ollama + "/chat/completions",
+                "",
+                os.getenv("OLLAMA_MODEL", "llama3.2"),
+                0.0,
+                0.0,
+            )
+        )
+    for name, base, key_name, model_name in (
+        ("openai", "https://api.openai.com/v1", "OPENAI_API_KEY", "OPENAI_MODEL"),
+        ("xai", "https://api.x.ai/v1", "XAI_API_KEY", "XAI_MODEL"),
+    ):
+        api_key = os.getenv(key_name) or (
+            os.getenv("LLM_API_KEY") if name == "openai" else None
+        )
+        if api_key:
+            providers.append(
+                (
+                    name,
+                    base + "/chat/completions",
+                    api_key,
+                    os.getenv(model_name, os.getenv("LLM_MODEL", "gpt-4o-mini")),
+                    float(os.getenv("LLM_INPUT_USD_PER_MILLION", "0")),
+                    float(os.getenv("LLM_OUTPUT_USD_PER_MILLION", "0")),
+                )
+            )
+    if not providers:
+        raise HTTPException(503, "No configured model provider")
+
+    key = "llm-budget:" + body.run_id
+    cost_key = "cost-micro:" + body.run_id
+    errors = []
+    for provider, url, api_key, model, rate_in, rate_out in providers:
+        host = local_host if provider == "ollama" else domain(url)
+        if provider != "ollama":
+            rate(host)
+            if not os.getenv("LLM_INPUT_USD_PER_MILLION") or not os.getenv(
+                "LLM_OUTPUT_USD_PER_MILLION"
+            ):
+                errors.append(provider + ": pricing unavailable")
+                continue
+        payload = {
+            "model": model,
+            "messages": [m.model_dump() for m in body.messages],
+            "max_tokens": body.max_tokens,
+        }
+        if body.output_schema:
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "result", "schema": body.output_schema},
+            }
+        upper = len(json.dumps(payload).encode()) + body.max_tokens + 128
+        ceiling = ceil((upper - body.max_tokens) * rate_in + body.max_tokens * rate_out)
+        reserve(key, upper, limits["llm_tokens_per_run"])
+        try:
+            if ceiling:
+                reserve(cost_key, ceiling, limits.get("cost_micro_per_run", 100000))
+        except HTTPException:
+            storage.incrby(key, -upper)
+            raise
+        headers = {"Authorization": "Bearer " + api_key} if api_key else {}
+        status, raw, cut, _ = read_remote(
+            Request(url, headers, payload), limits["max_bytes"]
+        )
+        if status != 200 or cut:
+            storage.incrby(key, -upper)
+            if ceiling:
+                storage.incrby(cost_key, -ceiling)
+            errors.append(provider + ": unavailable")
+            continue
+        try:
+            result = json.loads(raw)
+            usage = result.get("usage") or {}
+            prompt_tokens = int(usage.get("prompt_tokens", 0))
+            completion_tokens = int(usage.get("completion_tokens", 0))
+            actual = int(usage.get("total_tokens", prompt_tokens + completion_tokens))
+            content = result["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, TypeError, IndexError):
+            storage.incrby(key, -upper)
+            if ceiling:
+                storage.incrby(cost_key, -ceiling)
+            errors.append(provider + ": invalid response")
+            continue
+        storage.incrby(key, actual - upper)
+        for kind, amount in (
+            ("prompt_tokens", prompt_tokens),
+            ("completion_tokens", completion_tokens),
+        ):
+            tokens.labels(kind).inc(amount)
+        estimate = (prompt_tokens * rate_in + completion_tokens * rate_out) / 1e6
+        if ceiling:
+            storage.incrby(cost_key, ceil(estimate * 1e6) - ceiling)
+        cost.inc(estimate)
+        return {
+            "content": content,
+            "model": result.get("model", model),
+            "provider": provider,
+            "usage": {
+                "total_tokens": actual,
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+            },
+            "estimated_cost_usd": estimate,
+        }
+    raise HTTPException(
+        503, "Configured model providers unavailable: " + ", ".join(errors)
     )
-    if status != 200 or cut:
-        storage.incrby(key, -upper)
-        storage.incrby(cost_key, -ceiling)
-        raise HTTPException(502, "Hosted model unavailable")
-    result = json.loads(raw)
-    usage = result["usage"]
-    actual = usage["total_tokens"]
-    storage.incrby(key, actual - upper)
-    for kind in ("prompt_tokens", "completion_tokens"):
-        tokens.labels(kind).inc(usage[kind])
-    estimate = (
-        usage["prompt_tokens"] * float(os.environ["LLM_INPUT_USD_PER_MILLION"])
-        + usage["completion_tokens"] * float(os.environ["LLM_OUTPUT_USD_PER_MILLION"])
-    ) / 1e6
-    storage.incrby(cost_key, ceil(estimate * 1e6) - ceiling)
-    cost.inc(estimate)
-    return {
-        "content": result["choices"][0]["message"]["content"],
-        "model": result["model"],
-        "usage": usage,
-        "estimated_cost_usd": estimate,
-    }
 
 
 @app.get("/health")
