@@ -49,6 +49,12 @@ services:
     environment:
       REDIS_URL: redis://redis:6379
       LLM_API_KEY: ${LLM_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      XAI_API_KEY: ${XAI_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      XAI_MODEL: ${XAI_MODEL:-grok-3-mini}
       LLM_INPUT_USD_PER_MILLION: ${LLM_INPUT_USD_PER_MILLION:-}
       LLM_OUTPUT_USD_PER_MILLION: ${LLM_OUTPUT_USD_PER_MILLION:-}
   kb:
@@ -66,6 +72,20 @@ services:
     environment:
       REDIS_URL: redis://redis:6379
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+  ideation:
+    profiles: ["app"]
+    build: { context: ., dockerfile: services/ideation/Dockerfile }
+    ports: ["127.0.0.1:8108:8000"]
+    environment:
+      TOOLS_URL: http://tools:8000
+      CRITIC_URL: http://critic:8000
+      KB_URL: http://kb:8000
+  agentops:
+    profiles: ["app"]
+    build: { context: ., dockerfile: services/agentops/Dockerfile }
+    ports: ["127.0.0.1:8113:8000"]
+    environment:
+      REDIS_URL: redis://redis:6379
   validators:
     profiles: ["app"]
     build: { context: ., dockerfile: services/validators/Dockerfile }
