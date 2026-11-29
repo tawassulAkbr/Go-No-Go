@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import httpx
 import pytest
+from fastapi import BackgroundTasks
 from fakeredis.aioredis import FakeRedis
 from services.orchestrator.src import main as workflow
 from services.validators.src import main as validators
@@ -106,7 +107,9 @@ def harness(monkeypatch):
 
 
 async def start():
-    return await workflow.validate(workflow.Start(user_id="student", idea=IDEA))
+    return await workflow.validate(
+        workflow.Start(user_id="student", idea=IDEA), BackgroundTasks()
+    )
 
 
 @pytest.mark.asyncio
