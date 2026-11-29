@@ -28,3 +28,11 @@
 
 **Tests:** Discover transition table (every state and edge); debate stops at 3 rounds; defeated idea is dropped; every idea has gap evidence ids; what-if only re-runs dependants; challenge penalties applied by M11 (not by an LLM).
 **Screenshots:** Discover results, challenge, what-if v2, INSUFFICIENT EVIDENCE card, compare view.
+
+### Working-tree implementation status (2026-11-30)
+
+- The signed-in gateway Discover screen can ask M7 for a selected niche's cited gaps and sends profile + snapshot evidence to M8. M8 calls the Ideator and Skeptic through M5, checks objections through M12, validates citations, drops ideas above profile hour capacity, and caps debate at three rounds. Survivors are marked `validation_required`; this module does not claim its own verdict.
+- The gateway's what-if route can apply only the exact M11 proposal. It invokes the orchestrator recompute path, which writes the next idea version and reruns the dependent scorer group before M11; the UI provides an Apply action and refreshes version history.
+- An evidence-backed challenge is sent to M12; if accepted, its objection is passed to M11 and the updated verdict is persisted.
+- Phase 9 is **not complete yet**: Gap Analyst enrichment, KB clone-check, automatic survivor Validate/M11 calls and verdict-based ranking into cards remain. Compare/history and INSUFFICIENT EVIDENCE need a complete integrated-flow demonstration. See `docs/rule.md` before extending this work.
+- Local targeted checks: M8 and gateway test suites plus Ruff. Docker and Kubernetes were not started for this implementation pass.
