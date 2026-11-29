@@ -1,0 +1,9 @@
+{
+  "model": "fixture-model",
+  "usage": {
+    "prompt_tokens": 20,
+    "completion_tokens": 12
+  },
+  "estimated_cost_usd": 0,
+  "content": "{\"demand_pain\": {\"score\": 4, \"confidence\": 0.75, \"evidence_ids\": [\"card_0#c0\"], \"reason\": \"Researchers need offline archives.\"}}"
+}
