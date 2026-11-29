@@ -15,8 +15,13 @@ FIELDS = [
     "candidate_name",
     "candidate_url",
     "automated_link_status",
+    "ai_link_suggestion",
     "link_works_yes_no_unclear",
+    "ai_relevance_suggestion",
     "relevant_yes_no_unclear",
+    "ai_review_reason",
+    "ai_evidence_basis",
+    "assigned_reviewer",
     "reviewer",
     "notes",
 ]
@@ -63,6 +68,8 @@ def test_csv_review_import_requires_confirmed_human_labels(tmp_path):
 
     rows[0]["link_works_yes_no_unclear"] = "Yes"
     rows[0]["relevant_yes_no_unclear"] = ""
+    rows[0]["ai_relevance_suggestion"] = "Yes"
+    rows[0]["assigned_reviewer"] = "Tawassul"
     _write_sheet(path, rows)
     with pytest.raises(ValueError, match="Unreviewed candidates"):
         import_rows(path)
