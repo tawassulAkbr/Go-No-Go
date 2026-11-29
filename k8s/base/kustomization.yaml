@@ -8,6 +8,7 @@ resources:
 - scorer-model-pvc.yaml
 - ingress.yaml
 - networkpolicy.yaml
+- gateway-hpa.yaml
 - cron-scout-hn.yaml
 - cron-scout-github.yaml
 - cron-scout-producthunt.yaml
