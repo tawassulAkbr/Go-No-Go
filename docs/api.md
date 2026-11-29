@@ -6,17 +6,19 @@ M1 is the browser entry point. Ingress adds the public prefix `/api` and strips 
 
 | Method and path | Request and result |
 |---|---|
-| POST /auth/register | Register an account using email and password. |
+| POST /auth/register | Register with email and password plus optional skills and interests, which are stored in the new profile. |
 | POST /auth/login | Authenticate and return an access token. |
 | GET /profile, PUT /profile | Read or update the authenticated student's Profile. |
-| POST /discover | Start discovery with the saved profile and optional niche. Return the run ID. |
-| POST /validate | Start validation with an idea and the saved profile. Return the run ID. |
+| GET /market/search?q={query} | Search the committed Phase 4 project snapshot and return normalized cards with original source URLs. |
+| GET /market/recommended | Rank snapshot cards against the signed-in user's saved skills and interests. |
+| POST /discover | Search the committed snapshot. `deep_search: true` records a user approval request; external collection is not connected in Phase 5. |
+| POST /validate | Start an idea run and ask a clarifying question (or evaluate immediately when `audience` is provided). |
 | GET /runs/{id} | Read status and the result when available. |
-| GET /runs/{id}/events | Stream progress, tool activity, spend and requests for input using server-sent events. |
+| GET /runs/{id}/events | Stream snapshot search and verdict progress using server-sent events. Supports `Last-Event-ID` replay. |
 | POST /runs/{id}/answer | Submit an answer to the pending clarification. |
 | POST /runs/{id}/approve | Submit an approve or decline decision for the pending action. |
-| POST /ideas/{id}/challenge | Recheck a cited claim and return the critic's finding and updated verdict. |
-| POST /ideas/{id}/whatif | Apply a proposed change, rescore affected dimensions and return the new idea version. |
+| POST /ideas/{id}/challenge | Queue a claim for critic review. The critic service is not connected in Phase 5; the verdict is unchanged. |
+| POST /ideas/{id}/whatif | Send a scenario to M11. A new saved version is not created by this route yet. |
 | GET /ideas, GET /ideas/{id}/versions | List the student's ideas or an idea's version history. |
 | GET /compare?a={id}&b={id} | Return two ideas with comparable dimension scores. |
 
@@ -29,8 +31,8 @@ M1 is the browser entry point. Ingress adds the public prefix `/api` and strips 
 | M5 Tools | POST /llm | Forward messages and optional output schema to the hosted model. Return model output and usage for the run. |
 | M6 Knowledge Base | POST /search | Query with date, source or niche filters. Return ranked Evidence records. |
 | M10 Scorer | POST /score | Score an idea against a dimension rubric and evidence. Return a DimensionScore, including abstention when needed. |
-| M11 Verdict | POST /verdict | Evaluate six scores, profile, gate inputs and versioned config. Return a Verdict. |
-| M11 Verdict | POST /whatif | Evaluate changes against the same inputs and return candidate changes and recomputed outcomes. |
+| M11 Verdict | POST /verdict | Accept `EvaluationInput` (idea/run/version, `Profile`, six cited `DimensionScore` records, independent source and platform counts, estimated build hours, optional risk blocker, duplicate product and accepted objection dimensions). Return the shared `Verdict` with gate reasons and rule versions. |
+| M11 Verdict | POST /whatif | Accept the same `EvaluationInput`; return the smallest single change that yields stable GO, or `null` when no such change is available. Later phases apply accepted changes and persist version 2. |
 | M12 Critic | POST /check | Check claims and their evidence IDs. Return support or rejection per claim. |
 | M13 AgenticOps | POST /trace | Append a batch of Trace records. |
 | M13 AgenticOps | GET /runs/{id}/trace | Retrieve the steps recorded under the run ID. |

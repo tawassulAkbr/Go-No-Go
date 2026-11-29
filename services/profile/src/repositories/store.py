@@ -70,8 +70,9 @@ def save_run(run_id, body):
         SELECT %s,%s,%s,%s,%s,%s,%s WHERE %s::text IS NULL OR EXISTS
         (SELECT 1 FROM ideas WHERE id=%s AND user_id=%s)
         ON CONFLICT(run_id) DO UPDATE SET state=excluded.state,state_json=excluded.state_json,
-        budget_json=excluded.budget_json,updated_at=now() WHERE runs.user_id=excluded.user_id
-        AND runs.idea_id IS NOT DISTINCT FROM excluded.idea_id AND runs.mode=excluded.mode RETURNING *""",
+        idea_id=coalesce(runs.idea_id,excluded.idea_id),budget_json=excluded.budget_json,updated_at=now()
+        WHERE runs.user_id=excluded.user_id AND runs.mode=excluded.mode
+        AND (runs.idea_id IS NULL OR runs.idea_id=excluded.idea_id) RETURNING *""",
         (
             run_id,
             body.user_id,
