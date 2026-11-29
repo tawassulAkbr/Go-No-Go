@@ -26,6 +26,11 @@ configMapGenerator:
   - TOOLS_URL=http://tools:8000
   - API_BASE=/api
   - PROFILE_URL=http://profile:8000
+- name: rubric-versions
+  literals:
+  - RUBRIC_VERSION=v1
+  - LLM_MODE=hosted
+  - LLM_CASSETTES=/app/tests/cassettes
 - name: verdict-config
   files:
   - verdict.yaml=config/verdict.yaml
