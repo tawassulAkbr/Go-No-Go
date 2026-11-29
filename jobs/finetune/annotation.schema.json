@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["idea_id", "dimension", "idea", "evidence", "case_type", "score", "confidence", "evidence_ids", "reason", "checked", "checked_by", "rubric_version"],
+  "properties": {
+    "idea_id": {"type": "string", "minLength": 1},
+    "dimension": {"enum": ["demand_pain", "competition", "differentiation", "feasibility", "risk", "learning"]},
+    "idea": {"type": "string", "minLength": 1},
+    "evidence": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["evidence_id", "quote"], "properties": {"evidence_id": {"type": "string"}, "card_id": {"type": "string"}, "quote": {"type": "string"}}}},
+    "case_type": {"enum": ["standard", "thin_evidence", "contradictory"]},
+    "score": {"type": "number", "minimum": 0, "maximum": 5},
+    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+    "evidence_ids": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "reason": {"type": "string", "minLength": 1},
+    "checked": {"type": "boolean"},
+    "checked_by": {"type": ["string", "null"], "enum": ["m1", "m2", null]},
+    "rubric_version": {"type": "string", "pattern": "^v[1-9][0-9]*$"}
+  },
+  "allOf": [{"if": {"properties": {"checked": {"const": true}}}, "then": {"properties": {"checked_by": {"enum": ["m1", "m2"]}}}, "else": {"properties": {"checked_by": {"const": null}}}}],
+  "additionalProperties": false
+}

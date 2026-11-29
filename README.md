@@ -249,15 +249,30 @@ kubectl logs job/scout-hn-manual -n idea-validator
 
 **8. Scoring model (M10)**
 
-The fine-tuned GGUF is a GitHub Release asset (link and SHA-256 in `jobs/finetune/MODEL.md`). Download it, then copy it into the cluster:
+Prepare the M10t dataset on the laptop only after both members have added the P12 reserved IDs to `eval/labelled/ids.txt`. Follow [`jobs/finetune/README.md`](jobs/finetune/README.md) to draft, human-check, validate and split the examples. Training runs in the committed Colab/Kaggle notebook on a GPU; the laptop and cluster only serve the exported GGUF. The current model release record is [`jobs/finetune/MODEL.md`](jobs/finetune/MODEL.md).
+
+The fine-tuned GGUF is a GitHub Release asset (link and SHA-256 in `jobs/finetune/MODEL.md`). Download it. On a new cluster, create the PVC and import the model before starting the scorer deployment:
 
 ```powershell
+kubectl apply -f k8s/base/namespace.yaml
+kubectl apply -f k8s/base/scorer-model-pvc.yaml
+kubectl wait --for=jsonpath='{.status.phase}'=Bound pvc/scorer-models -n idea-validator --timeout=120s
 kubectl apply -f k8s/model-import-pod.yaml
+kubectl wait --for=condition=Ready pod/model-import -n idea-validator --timeout=120s
 kubectl cp .\model.gguf idea-validator/model-import:/models/model.gguf
 kubectl delete pod model-import -n idea-validator
+kubectl apply -k k8s/overlays/local
 ```
 
 If the model is not loaded, M10 falls back to the hosted model and logs each fallback.
+
+Run the checked-set comparison with `BASE_SCORER_URL` and `TUNED_SCORER_URL` set to local llama-server endpoints, plus M5 configured for the hosted model:
+
+```bash
+python jobs/evaluation/compare_models.py --test jobs/finetune/data/test.jsonl --failure-note "Explain this measured case using its evidence and rubric."
+```
+
+This writes `eval/results/model_comparison.json` and `.md`. The comparison script requires at least 60 checked test rows. Do not treat the pending model record or decision table as measured results.
 
 **9. Open the app**
 

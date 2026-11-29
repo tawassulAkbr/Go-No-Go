@@ -4,13 +4,15 @@ WORKDIR /build
 COPY libs/contracts /build/contracts
 COPY libs/platform_stub /build/platform_stub
 COPY libs/tracing /build/tracing
+COPY libs/llm /build/llm
 COPY services/scorer/requirements.txt /build/requirements.txt
-RUN pip install --no-cache-dir --prefix=/install -r requirements.txt /build/contracts /build/tracing /build/platform_stub
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt /build/contracts /build/tracing /build/platform_stub /build/llm
 
 FROM ${PYTHON_IMAGE}
 WORKDIR /app
 COPY --from=build /install /usr/local
 COPY services/scorer/src/ /app/src/
+COPY services/orchestrator/tests/cassettes/ /app/tests/cassettes/
 COPY rubrics/ /app/rubrics/
 USER 10001:10001
 EXPOSE 8000
