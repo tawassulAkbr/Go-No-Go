@@ -61,10 +61,12 @@ def test_full_comparison_reads_gold_from_checked_example(tmp_path, monkeypatch):
         row["checked_by"] = "m1" if index % 2 == 0 else "m2"
         rows.append(row)
     test_path = tmp_path / "test.jsonl"
-    test_path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    test_path.write_text(
+        "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+    )
     content = rows[0]["messages"][2]["content"]
 
-    async def local_call(_url, _messages):
+    async def local_call(_url, _model, _messages):
         return content, 10.0
 
     async def hosted_call(_messages, _run_id):
@@ -75,7 +77,9 @@ def test_full_comparison_reads_gold_from_checked_example(tmp_path, monkeypatch):
     monkeypatch.setattr(compare_models, "local_call", local_call)
     monkeypatch.setattr(compare_models, "hosted_call", hosted_call)
     output = tmp_path / "comparison.json"
-    result = asyncio.run(compare_models.compare(test_path, output, "No improvement in this fixture"))
+    result = asyncio.run(
+        compare_models.compare(test_path, output, "No improvement in this fixture")
+    )
     assert result["checked_examples"] == 60
     assert result["metrics"]["base"]["mae_vs_human"] == 0
     assert result["metrics"]["fine_tuned"]["valid_json_rate"] == 1
@@ -91,6 +95,8 @@ def test_comparison_rejects_one_member_only(tmp_path):
         row["checked_by"] = "m1"
         rows.append(row)
     test_path = tmp_path / "test.jsonl"
-    test_path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    test_path.write_text(
+        "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+    )
     with pytest.raises(ValueError, match="both members"):
         asyncio.run(compare_models.compare(test_path, tmp_path / "result.json", None))
