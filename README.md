@@ -10,7 +10,7 @@ An interactive multi-agent system that helps a student choose a project. It coll
 
 > **The verdict is made by code, not by a language model.** Models produce six evidence-backed scores (0–5). A deterministic, unit-tested engine (M11) applies hard gates, weights, thresholds, confidence and a sensitivity check. This is decision support, not a prediction of success.
 
-The target deployment uses Kubernetes, GitHub Actions and Jenkins. Phase 0 is complete per team confirmation. Phase 1 adds the installable shared contracts and the repository workflow. Phase 2 adds deployable service stubs and a clearly marked demo UI; [workstation and team sign-off](docs/Phases/P02_manual_signoff.md) remains required before claiming a running deployment. Phase 3 adds the real M11 Verdict Engine API and versioned rubrics; the UI demo still returns labelled demo data until the later workflow phases connect real evidence and scores.
+The target deployment uses Kubernetes, GitHub Actions and Jenkins. Code for Phases 0–8 is present at different levels of maturity. The dated [Phase 0–8 audit](docs/phase0-8-audit.md) distinguishes implemented code from acceptance evidence. In particular, the retrieval baseline needs human-written queries and labels, Phase 7 still needs a live hosted-model and target-cluster run, and Phase 8 needs an actual trained model and measured comparison.
 
 ---
 
@@ -21,6 +21,7 @@ The target deployment uses Kubernetes, GitHub Actions and Jenkins. Phase 0 is co
 | [Project brief](docs/Project.pdf) and [project guide](docs/Project_Guide.pdf) | Course requirements and implementation guidance |
 | [Rules](docs/rule.md) | Rules, requirements and limits (tags: **[B]** brief, **[G]** guide, **[T]** our convention). §19 holds our decisions A1–A10 |
 | [Completion checklist](docs/project_completion.md) | Master plan: acceptance checklist U1–U10, module checklist M1–M14, submission checklist, timeline |
+| [Phase 0–8 audit](docs/phase0-8-audit.md) | Evidence-backed status against the brief, rules, Figure 1 and phase plans (2026-11-29) |
 | [Phase plans P00–P13](docs/Phases/) | What each member builds, in order, with Windows setup |
 | [Service interfaces](docs/api.md) | Gateway and internal endpoints used by the modules |
 | [Commands and ports](docs/Phases/Appendix_commands_and_ports.md) | Command cheat-sheet and port map |
@@ -32,23 +33,40 @@ The target deployment uses Kubernetes, GitHub Actions and Jenkins. Phase 0 is co
 
 ## Table of contents
 
-1. [What the user can do](#what-the-user-can-do)
-2. [Architecture](#architecture)
-3. [How the verdict is decided](#how-the-verdict-is-decided)
-4. [Requirements](#requirements)
-5. [Quick start (Windows)](#quick-start-windows)
-6. [Step-by-step start](#step-by-step-start)
-7. [Using the system](#using-the-system)
-8. [Development](#development)
-9. [Testing](#testing)
-10. [CI/CD](#cicd)
-11. [Operating the cluster](#operating-the-cluster)
-12. [Repository layout](#repository-layout)
-13. [Ports and service names](#ports-and-service-names)
-14. [Data collection and ethics](#data-collection-and-ethics)
-15. [Troubleshooting](#troubleshooting)
-16. [Team](#team)
-17. [Known limits](#known-limits)
+1. [Current implementation status](#current-implementation-status)
+2. [What the user can do](#what-the-user-can-do)
+3. [Architecture](#architecture)
+4. [How the verdict is decided](#how-the-verdict-is-decided)
+5. [Requirements](#requirements)
+6. [Quick start (Windows)](#quick-start-windows)
+7. [Step-by-step start](#step-by-step-start)
+8. [Intended integrated user flow](#intended-integrated-user-flow)
+9. [Development](#development)
+10. [Testing](#testing)
+11. [CI/CD](#cicd)
+12. [Operating the cluster](#operating-the-cluster)
+13. [Repository layout](#repository-layout)
+14. [Ports and service names](#ports-and-service-names)
+15. [Data collection and ethics](#data-collection-and-ethics)
+16. [Troubleshooting](#troubleshooting)
+17. [Team](#team)
+18. [Known limits](#known-limits)
+
+---
+
+## Current implementation status
+
+| Phase | Current state | Main acceptance gap |
+|---|---|---|
+| P0–P2 | Setup, contracts, CI, Docker and Kubernetes manifests are in the repository | Both-workstation, project-cluster and Jenkins demonstrations are not recorded |
+| P3 | Deterministic M11 verdict engine and versioned rules implemented | Team sign-off and labelled-set threshold tuning remain |
+| P4 | M2/M4/M5/M6i code and a 2,297-card snapshot from three public sources | On-cluster scout and M5-only internet policy need measured proof |
+| P5 | Authenticated gateway and UI merged to `dev` | Full Discover/Challenge acceptance depends on later phases |
+| P6 | M6 hybrid retrieval and M7 endpoints implemented | 20 human-written, human-labelled queries and an enforced baseline are absent |
+| P7 | Validate state machine, scorers, critic, replay tests and browser evidence implemented | Hosted-model and target Kubernetes end-to-end run unverified; Phase 7 PR still open |
+| P8 | Dataset, QLoRA, GGUF export, scorer and comparison code implemented | 300 examples, 60 human checks, trained GGUF and comparison results absent |
+
+See the [audit](docs/phase0-8-audit.md) for evidence and remaining work. This table reports repository status as of **2026-11-29**, not a claim that the full project is complete.
 
 ---
 
@@ -96,7 +114,7 @@ Fourteen modules plus two jobs, each in its own container on Kubernetes (namespa
 
 Rules that shape the design:
 
-- Only **M5** can reach the internet (enforced by a Kubernetes NetworkPolicy). Hosted-LLM calls also go through M5, so M5 holds the LLM key.
+- The Kubernetes NetworkPolicy is designed so only **M5** can reach the internet. Its enforcement still needs a target-cluster test. Hosted-LLM calls are routed through M5, which holds the LLM key.
 - The browser talks only to **M1**.
 - Every score and claim cites evidence ids, otherwise the scorer abstains.
 - Fetched text is data, never instructions.
@@ -127,7 +145,7 @@ idea + profile + six scored dimensions
   | Portfolio | 15 | 15 | 15 | 25 | 10 | 20 |
   | Course project | 10 | 10 | 15 | 35 | 10 | 20 |
 
-- **Thresholds** (starting values, tuned on our labelled set): `T_go = 70`, `T_no = 50`, `floor = 1.5` (first five dimensions only; Learning is exempt).
+- **Thresholds** (starting values; labelled-set tuning pending): `T_go = 70`, `T_no = 50`, `floor = 1.5` (first five dimensions only; Learning is exempt).
 - **Confidence** = 0.7 × mean(dimension confidence) + 0.3 × min(1, sources / 5).
 - **Challenge:** each critic-accepted objection lowers the matching score by 0.5 (max 1.0) and its confidence by 0.1.
 - **Sensitivity:** 14 runs (6 weights × ±20 % + the least-confident score ±1). Any flip → BORDERLINE.
@@ -251,7 +269,7 @@ kubectl logs job/scout-hn-manual -n idea-validator
 
 Prepare the M10t dataset on the laptop only after both members have added the P12 reserved IDs to `eval/labelled/ids.txt`. Follow [`jobs/finetune/README.md`](jobs/finetune/README.md) to draft, human-check, validate and split the examples. Training runs in the committed Colab/Kaggle notebook on a GPU; the laptop and cluster only serve the exported GGUF. The current model release record is [`jobs/finetune/MODEL.md`](jobs/finetune/MODEL.md).
 
-The fine-tuned GGUF is a GitHub Release asset (link and SHA-256 in `jobs/finetune/MODEL.md`). Download it. On a new cluster, create the PVC and import the model before starting the scorer deployment:
+After training, publish the fine-tuned GGUF as a GitHub Release asset and record its link and SHA-256 in `jobs/finetune/MODEL.md`. This has **not happened yet**. Once the artifact exists, download it. On a new cluster, create the PVC and import the model before starting the scorer deployment:
 
 ```powershell
 kubectl apply -f k8s/base/namespace.yaml
@@ -287,7 +305,9 @@ k3d cluster start idea-validator
 
 ---
 
-## Using the system
+## Intended integrated user flow
+
+The steps below describe the target experience. See [current implementation status](#current-implementation-status) before treating each step as demonstrated end to end.
 
 1. **Sign up** and log in, then fill in your **profile**: skills, hours per week, weeks available, team size, compute, goal, interests.
 2. **Discover:** choose a niche (or general) and start a run. Watch the live panel; approve or decline if the system asks to go over budget.
@@ -337,27 +357,28 @@ uvicorn src.main:app --reload --port 8111      # Swagger at http://localhost:811
 
 ```powershell
 pytest services/verdict libs/contracts -q          # Verdict Engine + contracts (includes the worked example)
-pytest eval/retrieval -q                            # retrieval quality gate (≥ 20 hand-written queries)
+pytest --import-mode=importlib eval/retrieval/test_metrics.py -q # retrieval metric unit tests
 cd services\ui ; npm ci ; npm run lint ; npm test -- --run     # UI component tests
 ruff check . ; mypy services libs
 ```
 
 - **Verdict Engine tests** cover every gate (pass and fail), gate order, each threshold edge (69.99 / 70.00, 49.99 / 50.00, floor 1.5), confidence, the challenge cap, the 14 sensitivity runs, what-if, determinism, abstained-dimension handling and the worked example.
 - **Behaviour tests** replay recorded model responses (no live model): invalid JSON from a scorer, a tool timeout, an empty source and a poisoned page.
-- **Evaluation harness** (`jobs/evaluation/`) runs the system over `eval/labelled/` and writes agreement, a confusion matrix and behaviour checks to `eval/results/`. It runs as a Kubernetes Job and nightly in Jenkins, compared with `eval/baseline.json`.
+- **Retrieval quality gate:** `eval/retrieval/test_gate.py` is conditional in PR CI until `eval/retrieval/baseline.json` is produced from human-written queries and human relevance labels. The [AI pre-review workbook](eval/retrieval/review_sheet_ai_prereview.xlsx) is only a review aid; it is not the required baseline.
+- **Evaluation tooling** in `jobs/evaluation/` includes the model comparison runner. Labelled end-to-end results, confusion matrix, and a verified nightly Kubernetes/Jenkins run have not been produced yet.
 - **Leakage guard:** `python scripts\check_leakage.py` fails if any labelled idea appears in the fine-tuning training set.
 
 ---
 
 ## CI/CD
 
-**GitHub Actions** runs on every pull request and all jobs are required checks on the protected `main` branch: lint and type checks, unit tests (including the Verdict Engine), UI component tests, retrieval quality gate, Docker build and Trivy image scan (fails on CRITICAL), Kubernetes manifest validation, and a secret scan (gitleaks).
+**GitHub Actions** defines pull-request lint and type checks, Python and UI tests, Docker builds and Trivy scans, Kubernetes manifest validation, and a secret scan. The retrieval quality gate is currently conditional because the human-reviewed baseline is missing. Required-check and review protection settings must be verified in GitHub; workflow files alone do not establish protection.
 
-**Jenkins** (runs in a Docker container on the developer's PC) delivers after merge: Checkout → Build and tag by commit SHA → Push to the registry → Deploy to the cluster → Smoke test. A nightly run evaluates the deployed system against the stored baseline. A failing stage stops the pipeline and nothing later runs; rollback is `kubectl rollout undo`.
+**Jenkinsfile** defines the intended checkout → build → registry → deploy → smoke-test pipeline and a nightly evaluation path. A successful run on the target cluster and a measured nightly comparison still need to be captured.
 
-Jenkins reaches the cluster with a kubeconfig stored as a **Jenkins credential**, never in the repository. A GitHub webhook cannot reach a laptop, so Jenkins uses SCM polling every 2 minutes.
+The deployment design keeps kubeconfig in a Jenkins credential. On a laptop, SCM polling can trigger Jenkins without a public webhook.
 
-`main` is protected: pull requests only, required checks, and one review from the other member.
+The rules require `main` protection, passing checks and one review from the other member. Verify the current repository settings and reviews before counting this as acceptance evidence.
 
 ---
 
@@ -475,7 +496,7 @@ Both members commit code, review each other's pull requests and can explain the 
 ## Known limits
 
 - Decision support only: the verdict is explainable and repeatable, but it is not a prediction of success.
-- Weights and thresholds are tuned on our own small labelled set and may not generalise.
-- The fine-tuned scorer aims to be cheaper, faster and more consistent than a hosted model, not smarter. See the comparison table and the case where it did not help in the report.
+- The current weights and thresholds are starting values. Tuning on the team's own labelled set remains pending.
+- The fine-tuned scorer pipeline exists, but there is no trained release or measured base-versus-tuned-versus-hosted comparison yet.
 - Jenkins runs as root with the host Docker socket, a lab convenience for a single laptop.
 - The system is sized for a development laptop (k3d, CPU-only model serving).
