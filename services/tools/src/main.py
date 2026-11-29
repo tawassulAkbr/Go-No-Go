@@ -54,7 +54,8 @@ return 1
 
 
 def reserve(key, amount, limit):
-    if not storage.eval(RESERVE, 1, key, amount, limit):
+    multiplier = int(storage.get("budget-allowance:" + key.split(":", 1)[1]) or 1)
+    if not storage.eval(RESERVE, 1, key, amount, limit * multiplier):
         raise HTTPException(402, "Run budget exceeded")
 
 
@@ -261,11 +262,24 @@ def llm(body: LLM):
         }
     upper = len(json.dumps(payload).encode()) + body.max_tokens + 128
     key = "llm-budget:" + body.run_id
+    rate_in = float(os.environ["LLM_INPUT_USD_PER_MILLION"])
+    rate_out = float(os.environ["LLM_OUTPUT_USD_PER_MILLION"])
     reserve(key, upper, limits["llm_tokens_per_run"])
+    cost_key = "cost-micro:" + body.run_id
+    from math import ceil
+
+    ceiling = ceil((upper - body.max_tokens) * rate_in + body.max_tokens * rate_out)
+    try:
+        reserve(cost_key, ceiling, limits.get("cost_micro_per_run", 100000))
+    except HTTPException:
+        storage.incrby(key, -upper)
+        raise
     status, raw, cut, _ = read_remote(
         Request(url, headers, payload), limits["max_bytes"]
     )
     if status != 200 or cut:
+        storage.incrby(key, -upper)
+        storage.incrby(cost_key, -ceiling)
         raise HTTPException(502, "Hosted model unavailable")
     result = json.loads(raw)
     usage = result["usage"]
@@ -277,6 +291,7 @@ def llm(body: LLM):
         usage["prompt_tokens"] * float(os.environ["LLM_INPUT_USD_PER_MILLION"])
         + usage["completion_tokens"] * float(os.environ["LLM_OUTPUT_USD_PER_MILLION"])
     ) / 1e6
+    storage.incrby(cost_key, ceil(estimate * 1e6) - ceiling)
     cost.inc(estimate)
     return {
         "content": result["choices"][0]["message"]["content"],
