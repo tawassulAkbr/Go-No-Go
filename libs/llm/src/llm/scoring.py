@@ -51,5 +51,6 @@ class Task(BaseModel):
     idea: str
     evidence: list[dict]
     profile: dict
+    rubric_version: str = "v1"
     attempt: int = 0
     effort: float | None = Field(default=None, gt=0)
