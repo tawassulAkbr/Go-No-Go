@@ -177,7 +177,10 @@ def token_payload(token: str) -> dict[str, Any]:
         expected = hmac.new(
             JWT_SECRET.encode(), f"{head}.{body}".encode(), hashlib.sha256
         ).digest()
-        if not hmac.compare_digest(expected, b64decode(signature)):
+        decoded_signature = b64decode(signature)
+        if b64encode(decoded_signature) != signature or not hmac.compare_digest(
+            expected, decoded_signature
+        ):
             raise ValueError("signature")
         payload = json.loads(b64decode(body))
         if int(payload["exp"]) <= int(time.time()) or not payload.get("sub"):
