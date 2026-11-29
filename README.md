@@ -222,8 +222,11 @@ scripts\build_push.ps1
 kubectl create secret generic api-keys -n idea-validator `
   --from-literal=GITHUB_TOKEN=$env:GITHUB_TOKEN `
   --from-literal=PRODUCTHUNT_TOKEN=$env:PRODUCTHUNT_TOKEN `
-  --from-literal=LLM_API_KEY=$env:LLM_API_KEY
+  --from-literal=OPENAI_API_KEY=$env:OPENAI_API_KEY `
+  --from-literal=XAI_API_KEY=$env:XAI_API_KEY
 ```
+
+Set both keys in your local environment before creating the secret. Also create `llm-pricing` with `OPENAI_INPUT_USD_PER_MILLION`, `OPENAI_OUTPUT_USD_PER_MILLION`, `XAI_INPUT_USD_PER_MILLION`, and `XAI_OUTPUT_USD_PER_MILLION` from the providers' current price pages. M5 uses OpenAI first and xAI second by default; set `LLM_PROVIDER_ORDER` to change that order. No provider key is required for the local Ollama path. Never commit a populated `.env` or a Kubernetes Secret.
 
 Also create the database password and JWT secret the same way (names are listed in `.env.example`).
 
@@ -260,13 +263,16 @@ kubectl wait --for=jsonpath='{.status.phase}'=Bound pvc/scorer-models -n idea-va
 kubectl apply -f k8s/model-import-pod.yaml
 kubectl wait --for=condition=Ready pod/model-import -n idea-validator --timeout=120s
 kubectl cp .\model.gguf idea-validator/model-import:/models/model.gguf
+Set-Content -Path .\Modelfile -Value 'FROM /models/model.gguf'
+kubectl cp .\Modelfile idea-validator/model-import:/models/Modelfile
 kubectl delete pod model-import -n idea-validator
 kubectl apply -k k8s/overlays/local
+kubectl exec -n idea-validator deploy/scorer -c ollama -- ollama create phase8-scorer -f /models/Modelfile
 ```
 
-If the model is not loaded, M10 falls back to the hosted model and logs each fallback.
+Ollama needs a model registered in its local store before M10 can score. For Compose, run `docker compose --profile app up -d ollama`, then `docker compose --profile app exec ollama ollama pull qwen2.5:1.5b-instruct`. The model remains in the `ollama_models` volume. Kubernetes uses the imported `phase8-scorer` model name configured in `rubric-versions`. The cluster's restricted egress means model weights must be imported; it cannot pull them itself. If Ollama or the named model is unavailable, M10 tries the hosted M5 path and logs the fallback. The local model needs enough free RAM and disk; the current small one-node acceptance cluster is insufficient for the full scorer workload.
 
-Run the checked-set comparison with `BASE_SCORER_URL` and `TUNED_SCORER_URL` set to local llama-server endpoints, plus M5 configured for the hosted model:
+Run the checked-set comparison with `BASE_SCORER_URL` and `TUNED_SCORER_URL` set to Ollama endpoints, `BASE_SCORER_MODEL` and `TUNED_SCORER_MODEL` set to their registered model names, plus M5 configured for the hosted model:
 
 ```bash
 python jobs/evaluation/compare_models.py --test jobs/finetune/data/test.jsonl --failure-note "Explain this measured case using its evidence and rubric."
@@ -421,7 +427,7 @@ Every workload has liveness and readiness probes, runs as non-root with a pinned
 | M7 | `analyst` | 8107 | `analyst:8000` |
 | M8 | `ideation` | 8108 | `ideation:8000` |
 | M9 | `validators` | 8109 | `validators:8000` |
-| M10 | `scorer` (+ `llama-server` sidecar) | 8110 | `scorer:8000` |
+| M10 | `scorer` (+ `ollama` sidecar) | 8110 | `scorer:8000` |
 | M11 | `verdict` | 8111 | `verdict:8000` |
 | M12 | `critic` | 8112 | `critic:8000` |
 | M13 | `agentops` | 8113 | `agentops:8000` |
