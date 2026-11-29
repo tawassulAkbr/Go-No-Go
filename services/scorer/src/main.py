@@ -1,4 +1,4 @@
-"""M10 scoring API: local llama.cpp model with schema-checked M5 fallback."""
+"""M10 scoring API: local Ollama model with schema-checked M5 fallback."""
 
 import json
 import os
@@ -93,21 +93,26 @@ def _hosted_messages(request: ScoreRequest) -> list[dict[str, str]]:
     ]
 
 
-async def _local_completion(messages: list[dict[str, str]]) -> str:
-    base = os.getenv("LLAMA_SERVER_URL", "http://llama-server:8080").rstrip("/")
+async def _local_completion(
+    messages: list[dict[str, str]], schema: dict[str, Any]
+) -> str:
+    base = os.getenv("OLLAMA_URL", "http://ollama:11434").rstrip("/")
+    model = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b-instruct")
     async with httpx.AsyncClient(
-        timeout=float(os.getenv("LLAMA_TIMEOUT_SECONDS", "12"))
+        timeout=float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "60"))
     ) as client:
         response = await client.post(
-            f"{base}/v1/chat/completions",
+            f"{base}/api/chat",
             json={
+                "model": model,
                 "messages": messages,
-                "temperature": 0,
-                "response_format": {"type": "json_object"},
+                "stream": False,
+                "format": schema,
+                "options": {"temperature": 0},
             },
         )
         response.raise_for_status()
-        return response.json()["choices"][0]["message"]["content"]
+        return response.json()["message"]["content"]
 
 
 def _validate_content(content: str, group: str, evidence: list[dict[str, Any]]):
@@ -154,7 +159,9 @@ async def score_group(request: ScoreRequest) -> dict[str, Any]:
     for _ in range(local_attempts):
         attempts_made += 1
         try:
-            content = await _local_completion(messages)
+            content = await _local_completion(
+                messages, SCHEMAS[request.group].model_json_schema()
+            )
             result = _validate_content(content, request.group, request.evidence)
             break
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
@@ -162,7 +169,7 @@ async def score_group(request: ScoreRequest) -> dict[str, Any]:
             continue
 
     metrics = {
-        "model": "llama.cpp",
+        "model": os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b-instruct"),
         "fallback": False,
         "local_retries": max(0, attempts_made - 1),
     }
@@ -228,12 +235,15 @@ async def health():
 
 @app.get("/ready")
 async def ready():
-    base = os.getenv("LLAMA_SERVER_URL", "http://llama-server:8080").rstrip("/")
+    base = os.getenv("OLLAMA_URL", "http://ollama:11434").rstrip("/")
     try:
         async with httpx.AsyncClient(timeout=2) as client:
-            response = await client.get(f"{base}/health")
+            response = await client.post(
+                f"{base}/api/show",
+                json={"model": os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b-instruct")},
+            )
         if response.is_success:
-            return {"status": "ready", "model": "llama.cpp"}
+            return {"status": "ready", "model": "ollama"}
     except httpx.HTTPError:
         pass
     if os.getenv("LLM_MODE") == "replay":
@@ -242,7 +252,7 @@ async def ready():
     tools = os.getenv("TOOLS_URL", "http://tools:8000").rstrip("/")
     try:
         async with httpx.AsyncClient(timeout=0.8) as client:
-            response = await client.get(f"{tools}/ready")
+            response = await client.get(f"{tools}/llm/ready")
         response.raise_for_status()
         return {"status": "ready", "model": "hosted-fallback"}
     except httpx.HTTPError as exc:

@@ -51,6 +51,15 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_INPUT_USD_PER_MILLION: ${LLM_INPUT_USD_PER_MILLION:-}
       LLM_OUTPUT_USD_PER_MILLION: ${LLM_OUTPUT_USD_PER_MILLION:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      XAI_API_KEY: ${XAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      XAI_MODEL: ${XAI_MODEL:-grok-4.7}
+      OPENAI_INPUT_USD_PER_MILLION: ${OPENAI_INPUT_USD_PER_MILLION:-}
+      OPENAI_OUTPUT_USD_PER_MILLION: ${OPENAI_OUTPUT_USD_PER_MILLION:-}
+      XAI_INPUT_USD_PER_MILLION: ${XAI_INPUT_USD_PER_MILLION:-}
+      XAI_OUTPUT_USD_PER_MILLION: ${XAI_OUTPUT_USD_PER_MILLION:-}
+      LLM_PROVIDER_ORDER: ${LLM_PROVIDER_ORDER:-openai,xai}
   kb:
     profiles: ["app"]
     build: { context: ., dockerfile: services/kb/Dockerfile }
@@ -73,19 +82,21 @@ services:
     environment:
       REDIS_URL: redis://redis:6379
       SCORER_URL: http://scorer:8000
-  llama-server:
+  ollama:
     profiles: ["app"]
-    image: ghcr.io/ggml-org/llama.cpp:server-b12760
-    command: ["-m", "/models/model.gguf", "--alias", "phase8-scorer", "--host", "0.0.0.0", "--port", "8080", "--ctx-size", "2048", "--parallel", "1"]
-    volumes: ["./models:/models:ro"]
+    image: ollama/ollama:0.12.6
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+    volumes: ["ollama_models:/root/.ollama"]
   scorer:
     profiles: ["app"]
     build: { context: ., dockerfile: services/scorer/Dockerfile }
     ports: ["127.0.0.1:8110:8000"]
     environment:
-      LLAMA_SERVER_URL: http://llama-server:8080
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b-instruct}
       TOOLS_URL: http://tools:8000
-    depends_on: [llama-server, tools]
+    depends_on: [ollama, tools]
   verdict:
     profiles: ["app"]
     build: { context: ., dockerfile: services/verdict/Dockerfile }
@@ -106,3 +117,4 @@ services:
 volumes:
   pgdata: {}
   qdrant: {}
+  ollama_models: {}
