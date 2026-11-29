@@ -479,3 +479,4 @@ Both members commit code, review each other's pull requests and can explain the 
 - The fine-tuned scorer aims to be cheaper, faster and more consistent than a hosted model, not smarter. See the comparison table and the case where it did not help in the report.
 - Jenkins runs as root with the host Docker socket, a lab convenience for a single laptop.
 - The system is sized for a development laptop (k3d, CPU-only model serving).
+- Phase 9 is in progress on `feat/phase-9-discover-challenge-whatif`: signed-in Discover now connects M7 gaps to M8 Ideator/Skeptic/M12 and returns cited candidates; bounded debate and selective what-if revalidation are implemented. Survivors still need a complete automatic Validate/M11 run and verdict-based ranking, and the Gap Analyst and KB clone-check remain to be completed. Do not present Phase 9 as complete until these acceptance items pass.
