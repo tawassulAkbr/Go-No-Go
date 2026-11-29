@@ -1,0 +1,9 @@
+{
+  "model": "fixture-model",
+  "usage": {
+    "prompt_tokens": 20,
+    "completion_tokens": 12
+  },
+  "estimated_cost_usd": 0,
+  "content": "{\"entails\": true, \"evidence_id\": \"card_0#c0\", \"quote\": \"Researchers need offline archives.\", \"reason\": \"Exact quote supports the stated research need.\"}"
+}
