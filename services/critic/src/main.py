@@ -15,7 +15,7 @@ class Rail(BaseModel):
 
 
 @app.post("/input")
-def rail(body: Rail):
+async def rail(body: Rail):
     unsafe = suspicious(body.text)
     if unsafe:
         blocked.inc()

@@ -46,7 +46,7 @@ def metrics() -> Response:
 
 
 @app.post("/verdict", response_model=Verdict)
-def verdict(request: EvaluationInput) -> Verdict:
+async def verdict(request: EvaluationInput) -> Verdict:
     config = current_config()
     with trace_step(request.run_id, "verdict", "decide"):
         return decide(request, config)

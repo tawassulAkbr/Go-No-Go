@@ -59,3 +59,7 @@ For local development, copy the environment example to the local environment fil
 The CI-equivalent Python suite passes 133 tests. Four database tests skip if TEST_DATABASE_URL is unset. In this environment the full Python/UI suite passed, and replay mode completed an authenticated browser validation that paused at the budget approval, resumed, and displayed the verdict. Screenshots are in docs/evidence/phase7/. The skeptic is deliberately a P9 stub. Live hosted-model calls were not exercised because no LLM key or price settings were available. The only Kubernetes context is kind-rahbar-ci, not the project context k3d-idea-validator.
 
 The browser screenshots show the approval prompt, completed verdict and stored trace in replay mode. They are not evidence of a hosted-model or Kubernetes run.
+
+### Phase 7 re-review before Phase 8
+
+Re-review against sections 7A–7D and `docs/rule.md` found one integration defect: `validators` read `task.rubric_version`, but the shared `Task` schema did not declare that field, so Pydantic discarded it and the scorer route failed at runtime. Phase 8 adds the field and a regression check. The original M9 model call also bypassed the M10 service; Phase 8 routes M9 scores through M10. The hosted/replay behavior, budget approvals, scorer citation rules and Phase 9 Skeptic deferral remain as described above. Live hosted-model and target-cluster acceptance remain unverified because credentials and the target cluster are not present in this environment.
