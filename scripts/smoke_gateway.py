@@ -1,0 +1,69 @@
+"""Exercise the deployed gateway through ingress with a disposable account."""
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from uuid import uuid4
+
+
+def request(method, path, body=None, token=None):
+    url = os.environ["SMOKE_BASE_URL"].rstrip("/") + path
+    headers = {"Accept": "application/json"}
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode("utf-8")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(1024).decode("utf-8", errors="replace")
+        raise RuntimeError(f"{method} {path} returned HTTP {exc.code}: {detail}") from exc
+
+
+def require(data, key, where):
+    if not isinstance(data, dict) or not data.get(key):
+        raise RuntimeError(f"{where} response missing {key}")
+    return data[key]
+
+
+def run(base_url):
+    os.environ["SMOKE_BASE_URL"] = base_url
+    if require(request("GET", "/api/ready"), "status", "ready") != "ready":
+        raise RuntimeError("gateway dependencies are not ready")
+    account = {
+        "email": f"smoke-{uuid4().hex}@example.com",
+        "password": uuid4().hex,
+        "skills": ["research"],
+    }
+    registered = request("POST", "/api/auth/register", account)
+    token = require(registered, "access_token", "register")
+    user_id = require(require(registered, "user", "register"), "id", "user")
+    profile = request("GET", "/api/profile", token=token)
+    if profile.get("user_id") != user_id:
+        raise RuntimeError("profile owner mismatch")
+    market = request("GET", "/api/market/search?q=study&limit=3", token=token)
+    if not isinstance(market.get("results"), list):
+        raise RuntimeError("market search response missing results")
+    started = request("POST", "/api/validate", {
+        "idea": "A study planner that helps university students organize assignments and deadlines",
+        "audience": "university students",
+    }, token=token)
+    run_id = require(started, "run_id", "validate")
+    state = request("GET", f"/api/runs/{run_id}", token=token)
+    if state.get("run_id") != run_id or state.get("user_id") != user_id:
+        raise RuntimeError("run state owner or ID mismatch")
+    print("Gateway smoke passed: ready, registration, profile, market, validation, owned run")
+
+
+if __name__ == "__main__":
+    try:
+        run(os.environ.get("SMOKE_BASE_URL", "http://localhost:8080"))
+    except (RuntimeError, urllib.error.URLError, ValueError) as exc:
+        print(f"Gateway smoke failed: {exc}", file=sys.stderr)
+        raise SystemExit(1)
