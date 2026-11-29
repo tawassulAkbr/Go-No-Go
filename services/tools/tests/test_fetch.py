@@ -98,3 +98,141 @@ def test_hosted_model_usage_and_budget(gateway, monkeypatch):
     assert len(calls) == 1 and calls[0].headers["authorization"] == "Bearer test"
     monkeypatch.setitem(main.limits, "llm_tokens_per_run", 5)
     assert c.post("/llm", json=payload).status_code == 402 and len(calls) == 1
+
+
+def test_xai_provider_uses_its_key_and_normalizes_responses(gateway, monkeypatch):
+    monkeypatch.setenv("XAI_API_KEY", "xai-test-key")
+    monkeypatch.setenv("XAI_MODEL", "grok-test")
+    monkeypatch.setenv("XAI_INPUT_USD_PER_MILLION", "1")
+    monkeypatch.setenv("XAI_OUTPUT_USD_PER_MILLION", "2")
+    calls = []
+
+    def reply(request):
+        calls.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "model": "grok-test",
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [
+                            {"type": "output_text", "text": '{"answer":"ok"}'},
+                        ],
+                    }
+                ],
+                "usage": {"input_tokens": 3, "output_tokens": 2, "total_tokens": 5},
+            },
+        )
+
+    c = gateway(reply)
+    response = c.post(
+        "/llm",
+        json={
+            "run_id": "xai-test",
+            "provider": "xai",
+            "messages": [{"role": "user", "content": "test"}],
+            "output_schema": {
+                "type": "object",
+                "properties": {"answer": {"type": "string"}},
+            },
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["content"] == '{"answer":"ok"}'
+    assert response.json()["usage"]["prompt_tokens"] == 3
+    assert calls[0].url.host == "api.x.ai"
+    assert calls[0].headers["authorization"] == "Bearer xai-test-key"
+    assert calls[0].read().decode().find('"max_output_tokens"') >= 0
+
+
+def test_missing_openai_key_uses_xai_when_configured(gateway, monkeypatch):
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("XAI_API_KEY", "xai-test-key")
+    monkeypatch.setenv("XAI_INPUT_USD_PER_MILLION", "1")
+    monkeypatch.setenv("XAI_OUTPUT_USD_PER_MILLION", "1")
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "openai,xai")
+    calls = []
+
+    def reply(request):
+        calls.append(request.url.host)
+        return httpx.Response(
+            200,
+            json={
+                "model": "grok-test",
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [
+                            {"type": "output_text", "text": "{}"},
+                        ],
+                    }
+                ],
+                "usage": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2},
+            },
+        )
+
+    c = gateway(reply)
+    response = c.post(
+        "/llm",
+        json={
+            "run_id": "fallback-test",
+            "messages": [{"role": "user", "content": "test"}],
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["provider"] == "xai"
+    assert calls == ["api.x.ai"]
+
+
+def test_openai_failure_falls_through_to_xai_without_double_budget(
+    gateway, monkeypatch
+):
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
+    monkeypatch.setenv("XAI_API_KEY", "xai-test")
+    for provider in ("OPENAI", "XAI"):
+        monkeypatch.setenv(f"{provider}_INPUT_USD_PER_MILLION", "1")
+        monkeypatch.setenv(f"{provider}_OUTPUT_USD_PER_MILLION", "1")
+    calls = []
+
+    def reply(request):
+        calls.append(request.url.host)
+        if request.url.host == "api.openai.com":
+            return httpx.Response(503, text="temporary unavailable")
+        return httpx.Response(
+            200,
+            json={
+                "model": "grok-test",
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [
+                            {"type": "output_text", "text": "{}"},
+                        ],
+                    }
+                ],
+                "usage": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2},
+            },
+        )
+
+    c = gateway(reply)
+    response = c.post(
+        "/llm",
+        json={
+            "run_id": "provider-failover",
+            "messages": [{"role": "user", "content": "test"}],
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["provider"] == "xai"
+    assert calls == ["api.openai.com", "api.x.ai"]
+    assert main.storage.get("llm-budget:provider-failover") == "2"
+
+
+def test_llm_ready_requires_a_configured_provider(gateway, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("XAI_API_KEY", raising=False)
+    c = gateway(lambda _: httpx.Response(500))
+    assert c.get("/llm/ready").status_code == 503
