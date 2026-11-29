@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import httpx
 import pytest
 
 from services.scorer.src import main
@@ -28,7 +29,7 @@ def request(group="demand"):
 async def test_valid_local_result_is_schema_and_citation_checked(monkeypatch):
     monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
 
-    async def completion(_):
+    async def completion(_, _schema):
         return '{"demand_pain":{"score":3,"confidence":0.7,"evidence_ids":["card_a#c0"],"reason":"The source reports repeated delays."}}'
 
     monkeypatch.setattr(main, "_local_completion", completion)
@@ -43,7 +44,7 @@ async def test_invalid_local_output_retries_then_uses_hosted_fallback(monkeypatc
     monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
     attempts = 0
 
-    async def completion(_):
+    async def completion(_, _schema):
         nonlocal attempts
         attempts += 1
         return "not json"
@@ -72,7 +73,7 @@ async def test_invalid_local_output_retries_then_uses_hosted_fallback(monkeypatc
 async def test_local_output_with_unretrieved_evidence_is_rejected(monkeypatch):
     monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
 
-    async def completion(_):
+    async def completion(_, _schema):
         return '{"demand_pain":{"score":3,"confidence":0.7,"evidence_ids":["invented#c0"],"reason":"Unsupported citation."}}'
 
     async def hosted(*_):
@@ -91,3 +92,29 @@ def test_competition_duplicate_requires_a_known_card():
             "competition",
             EVIDENCE,
         )
+
+
+@pytest.mark.asyncio
+async def test_local_completion_calls_ollama_native_chat(monkeypatch):
+    monkeypatch.setenv("OLLAMA_URL", "http://ollama.test:11434")
+    monkeypatch.setenv("OLLAMA_MODEL", "local-test:latest")
+    requests = []
+
+    def reply(request):
+        requests.append(request)
+        return httpx.Response(200, json={"message": {"content": "{}"}})
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(
+        main.httpx,
+        "AsyncClient",
+        lambda **kwargs: original(transport=httpx.MockTransport(reply), **kwargs),
+    )
+    content = await main._local_completion(
+        [{"role": "user", "content": "test"}], {"type": "object"}
+    )
+    assert content == "{}"
+    assert requests[0].url.path == "/api/chat"
+    assert requests[0].read().decode().find('"local-test:latest"') >= 0
+    assert requests[0].read().decode().find('"stream":false') >= 0
+    assert requests[0].read().decode().find('"format":{"type":"object"}') >= 0
