@@ -55,3 +55,9 @@ pip install pandas scikit-learn jsonschema httpx pytest
 - **Decision record #2:** *Fine-tuned scorer + hosted fallback* (numbers from the table).
 
 **Screenshots:** the comparison table, `kubectl top` snapshot, a fallback event in the trace.
+
+### Phase 8 implementation status
+
+Implemented in `feature/phase-eight`: leakage-aware annotation and split tooling, M5 draft-label utility, JSON Schema validation, QLoRA training script and matching notebook, adapter merge/GGUF export, M10 FastAPI scorer, llama.cpp sidecar/PVC/import pod, one retry plus hosted M5 fallback, fallback metric and trace, and base/fine-tuned/hosted comparison tooling. M9 now calls M10 and passes its computed features and active rubric version. Phase 7's lost rubric version was fixed and covered by a regression check.
+
+Acceptance evidence is still pending and is not represented as complete: no P12 reserved IDs or hand-checked annotations were supplied; no hosted labels were generated; no GPU training, merged GGUF, release URL/checksum or training curve exists; the target Kubernetes cluster/model PVC was not available; no 50-call resource sample or `kubectl top` capture exists; and no comparison table or measured non-improvement example can be claimed. The scripts stop when required inputs are missing. Fill those results into `jobs/finetune/MODEL.md`, `docs/decisions/003-finetuned-scorer.md`, and `eval/results/` after the team runs them.

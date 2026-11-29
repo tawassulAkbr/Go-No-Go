@@ -9,7 +9,7 @@ from tracing import trace_step
 
 from contracts.verdict import Verdict, WhatIf
 
-from services.verdict.src.engine import (
+from .engine import (
     EvaluationInput,
     VerdictConfig,
     decide,
@@ -24,7 +24,9 @@ def current_config() -> VerdictConfig:
     try:
         return load_config()
     except (OSError, ValueError, ValidationError) as exc:
-        raise HTTPException(status_code=503, detail="Verdict configuration unavailable") from exc
+        raise HTTPException(
+            status_code=503, detail="Verdict configuration unavailable"
+        ) from exc
 
 
 @app.get("/health")
@@ -44,7 +46,7 @@ def metrics() -> Response:
 
 
 @app.post("/verdict", response_model=Verdict)
-def verdict(request: EvaluationInput) -> Verdict:
+async def verdict(request: EvaluationInput) -> Verdict:
     config = current_config()
     with trace_step(request.run_id, "verdict", "decide"):
         return decide(request, config)

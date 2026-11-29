@@ -20,7 +20,7 @@ from uuid import uuid4
 
 import httpx
 import redis
-from contracts import DimensionScore, Profile
+from contracts import Profile
 from contracts.common import Dimension
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
@@ -33,9 +33,18 @@ VERDICT_URL = os.getenv("VERDICT_URL", "http://verdict:8000").rstrip("/")
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379")
 JWT_SECRET = os.getenv("JWT_SECRET", "development-only-change-me")
 JWT_TTL_SECONDS = int(os.getenv("JWT_TTL_SECONDS", "3600"))
-SNAPSHOT_PATH = Path(os.getenv("SNAPSHOT_PATH", Path(__file__).resolve().parents[3] / "data/snapshot/cards.jsonl.gz"))
+SNAPSHOT_PATH = Path(
+    os.getenv(
+        "SNAPSHOT_PATH",
+        Path(__file__).resolve().parents[3] / "data/snapshot/cards.jsonl.gz",
+    )
+)
 
-REQUESTS = Counter("gateway_requests_total", "Requests handled by the gateway", ["method", "path", "status"])
+REQUESTS = Counter(
+    "gateway_requests_total",
+    "Requests handled by the gateway",
+    ["method", "path", "status"],
+)
 RUNS = Counter("gateway_runs_total", "Student runs started by mode", ["mode"])
 
 
@@ -121,13 +130,17 @@ class RateLimiter:
             self.client.expire(key, seconds)
         if count > limit:
             ttl = max(1, self.client.ttl(key))
-            raise HTTPException(429, "Rate limit exceeded", headers={"Retry-After": str(ttl)})
+            raise HTTPException(
+                429, "Rate limit exceeded", headers={"Retry-After": str(ttl)}
+            )
         return count
 
 
 @lru_cache(maxsize=1)
 def redis_client() -> redis.Redis:
-    return redis.Redis.from_url(REDIS_URL, socket_connect_timeout=2, socket_timeout=2, decode_responses=True)
+    return redis.Redis.from_url(
+        REDIS_URL, socket_connect_timeout=2, socket_timeout=2, decode_responses=True
+    )
 
 
 def b64encode(raw: bytes) -> str:
@@ -141,15 +154,29 @@ def b64decode(value: str) -> bytes:
 def issue_token(user: dict[str, str]) -> str:
     now = int(time.time())
     head = b64encode(b'{"alg":"HS256","typ":"JWT"}')
-    body = b64encode(json.dumps({"sub": user["id"], "email": user["email"], "iat": now, "exp": now + JWT_TTL_SECONDS}, separators=(",", ":")).encode())
-    signature = hmac.new(JWT_SECRET.encode(), f"{head}.{body}".encode(), hashlib.sha256).digest()
+    body = b64encode(
+        json.dumps(
+            {
+                "sub": user["id"],
+                "email": user["email"],
+                "iat": now,
+                "exp": now + JWT_TTL_SECONDS,
+            },
+            separators=(",", ":"),
+        ).encode()
+    )
+    signature = hmac.new(
+        JWT_SECRET.encode(), f"{head}.{body}".encode(), hashlib.sha256
+    ).digest()
     return f"{head}.{body}.{b64encode(signature)}"
 
 
 def token_payload(token: str) -> dict[str, Any]:
     try:
         head, body, signature = token.split(".")
-        expected = hmac.new(JWT_SECRET.encode(), f"{head}.{body}".encode(), hashlib.sha256).digest()
+        expected = hmac.new(
+            JWT_SECRET.encode(), f"{head}.{body}".encode(), hashlib.sha256
+        ).digest()
         if not hmac.compare_digest(expected, b64decode(signature)):
             raise ValueError("signature")
         payload = json.loads(b64decode(body))
@@ -157,20 +184,39 @@ def token_payload(token: str) -> dict[str, Any]:
             raise ValueError("expired")
         return payload
     except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
-        raise HTTPException(401, "Invalid or expired access token", headers={"WWW-Authenticate": "Bearer"}) from exc
+        raise HTTPException(
+            401,
+            "Invalid or expired access token",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
 
 
 def current_user(authorization: str | None = Header(default=None)) -> dict[str, str]:
     if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(401, "Authentication required", headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(
+            401, "Authentication required", headers={"WWW-Authenticate": "Bearer"}
+        )
     payload = token_payload(authorization.split(" ", 1)[1].strip())
     return {"id": str(payload["sub"]), "email": str(payload.get("email", ""))}
 
 
-async def call_service(base: str, method: str, path: str, *, json_body: Any = None, params: dict[str, Any] | None = None) -> Any:
+async def call_service(
+    base: str,
+    method: str,
+    path: str,
+    *,
+    json_body: Any = None,
+    params: dict[str, Any] | None = None,
+) -> Any:
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=2.0)) as client:
-            response = await client.request(method, f"{base}{path}", json=json_body, params=params)
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(
+                420.0 if base == ORCHESTRATOR_URL else 8.0, connect=2.0
+            )
+        ) as client:
+            response = await client.request(
+                method, f"{base}{path}", json=json_body, params=params
+            )
     except httpx.RequestError as exc:
         raise HTTPException(503, "A required service is unavailable") from exc
     if response.is_error:
@@ -190,13 +236,20 @@ async def call_service(base: str, method: str, path: str, *, json_body: Any = No
 def emit(run_id: str, event: str, data: dict[str, Any]) -> str:
     client = redis_client()
     stream = f"run:{run_id}:events"
-    event_id = client.xadd(stream, {"event": event, "data": json.dumps(data, separators=(",", ":"))}, maxlen=1000, approximate=True)
+    event_id = client.xadd(
+        stream,
+        {"event": event, "data": json.dumps(data, separators=(",", ":"))},
+        maxlen=1000,
+        approximate=True,
+    )
     client.expire(stream, 86400)
     return event_id
 
 
 def save_run_state(run_id: str, state: dict[str, Any]) -> None:
-    redis_client().setex(f"run:{run_id}:state", 86400, json.dumps(state, separators=(",", ":")))
+    redis_client().setex(
+        f"run:{run_id}:state", 86400, json.dumps(state, separators=(",", ":"))
+    )
 
 
 def read_run_state(run_id: str, user_id: str) -> dict[str, Any]:
@@ -221,10 +274,22 @@ def market_cards() -> list[dict[str, Any]]:
 
 
 def search_cards(query: str, limit: int) -> list[dict[str, Any]]:
-    terms = {term for term in re.findall(r"[a-z0-9]{2,}", query.casefold()) if term not in {"and", "the", "for", "with", "from", "this", "that"}}
+    terms = {
+        term
+        for term in re.findall(r"[a-z0-9]{2,}", query.casefold())
+        if term not in {"and", "the", "for", "with", "from", "this", "that"}
+    }
     ranked: list[tuple[int, str, dict[str, Any]]] = []
     for card in market_cards():
-        haystack = " ".join((str(card.get("name") or ""), str(card.get("summary") or ""), str(card.get("problem") or ""), str(card.get("text") or ""), " ".join(card.get("niche_tags") or []))).casefold()
+        haystack = " ".join(
+            (
+                str(card.get("name") or ""),
+                str(card.get("summary") or ""),
+                str(card.get("problem") or ""),
+                str(card.get("text") or ""),
+                " ".join(card.get("niche_tags") or []),
+            )
+        ).casefold()
         overlap = sum(term in haystack for term in terms)
         if not terms or overlap:
             ranked.append((overlap, str(card.get("published_at") or ""), card))
@@ -232,8 +297,14 @@ def search_cards(query: str, limit: int) -> list[dict[str, Any]]:
     return [row[2] for row in ranked[:limit]]
 
 
-def recommend_cards(skills: list[str], interests: list[str], limit: int) -> list[dict[str, Any]]:
-    terms = {term for value in skills + interests for term in re.findall(r"[a-z0-9]{3,}", value.casefold())}
+def recommend_cards(
+    skills: list[str], interests: list[str], limit: int
+) -> list[dict[str, Any]]:
+    terms = {
+        term
+        for value in skills + interests
+        for term in re.findall(r"[a-z0-9]{3,}", value.casefold())
+    }
     if not terms:
         return search_cards("", limit)
     ranked = []
@@ -241,7 +312,10 @@ def recommend_cards(skills: list[str], interests: list[str], limit: int) -> list
         title = str(card.get("name") or "").casefold()
         tags = " ".join(card.get("niche_tags") or []).casefold()
         summary = str(card.get("summary") or "").casefold()
-        score = sum(4 * (term in title) + 3 * (term in tags) + (term in summary) for term in terms)
+        score = sum(
+            4 * (term in title) + 3 * (term in tags) + (term in summary)
+            for term in terms
+        )
         if score:
             ranked.append((score, str(card.get("published_at") or ""), card))
     ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
@@ -277,21 +351,37 @@ async def shared_rate_limit(request: Request, call_next):
         if auth.lower().startswith("bearer "):
             try:
                 payload = token_payload(auth.split(" ", 1)[1].strip())
-                limiter.hit(f"gateway:limit:user:{payload['sub']}:{path}", limit, window)
+                limiter.hit(
+                    f"gateway:limit:user:{payload['sub']}:{path}", limit, window
+                )
             except HTTPException:
                 pass
     except HTTPException as exc:
-        response = Response(content=json.dumps({"detail": exc.detail}), status_code=exc.status_code, headers=exc.headers, media_type="application/json")
+        response = Response(
+            content=json.dumps({"detail": exc.detail}),
+            status_code=exc.status_code,
+            headers=exc.headers,
+            media_type="application/json",
+        )
         REQUESTS.labels(request.method, path, str(exc.status_code)).inc()
         return response
     except redis.RedisError:
-        response = Response(content='{"detail":"Rate limit service unavailable"}', status_code=503, media_type="application/json")
+        response = Response(
+            content='{"detail":"Rate limit service unavailable"}',
+            status_code=503,
+            media_type="application/json",
+        )
         REQUESTS.labels(request.method, path, "503").inc()
         return response
     try:
         response = await call_next(request)
     except HTTPException as exc:
-        response = Response(content=json.dumps({"detail": exc.detail}), status_code=exc.status_code, headers=exc.headers, media_type="application/json")
+        response = Response(
+            content=json.dumps({"detail": exc.detail}),
+            status_code=exc.status_code,
+            headers=exc.headers,
+            media_type="application/json",
+        )
     REQUESTS.labels(request.method, path, str(response.status_code)).inc()
     return response
 
@@ -303,7 +393,10 @@ def health() -> dict[str, str]:
 
 @app.get("/ready")
 async def ready() -> dict[str, str]:
-    if JWT_SECRET == "development-only-change-me" and os.getenv("ENVIRONMENT") == "production":
+    if (
+        JWT_SECRET == "development-only-change-me"
+        and os.getenv("ENVIRONMENT") == "production"
+    ):
         raise HTTPException(503, "JWT secret is not configured")
     try:
         redis_client().ping()
@@ -321,17 +414,49 @@ def metrics() -> Response:
 
 @app.post("/auth/register", status_code=201, response_model=TokenResponse)
 async def register(body: Credentials) -> TokenResponse:
-    user = await call_service(PROFILE_URL, "POST", "/users", json_body={"email": str(body.email), "password": body.password})
+    user = await call_service(
+        PROFILE_URL,
+        "POST",
+        "/users",
+        json_body={"email": str(body.email), "password": body.password},
+    )
     uid = str(user["id"])
-    default = Profile(user_id=uid, skills=body.skills, hours_per_week=10, weeks_available=8, team_size=1, compute="laptop", goal="portfolio", interests=body.interests)
-    await call_service(PROFILE_URL, "PUT", f"/users/{uid}/profile", json_body=default.model_dump(mode="json"))
-    return TokenResponse(access_token=issue_token({"id": uid, "email": str(user["email"])}), expires_in=JWT_TTL_SECONDS, user={"id": uid, "email": str(user["email"])})
+    default = Profile(
+        user_id=uid,
+        skills=body.skills,
+        hours_per_week=10,
+        weeks_available=8,
+        team_size=1,
+        compute="laptop",
+        goal="portfolio",
+        interests=body.interests,
+    )
+    await call_service(
+        PROFILE_URL,
+        "PUT",
+        f"/users/{uid}/profile",
+        json_body=default.model_dump(mode="json"),
+    )
+    return TokenResponse(
+        access_token=issue_token({"id": uid, "email": str(user["email"])}),
+        expires_in=JWT_TTL_SECONDS,
+        user={"id": uid, "email": str(user["email"])},
+    )
 
 
 @app.post("/auth/login", response_model=TokenResponse)
 async def login(body: Credentials) -> TokenResponse:
-    user = await call_service(PROFILE_URL, "POST", "/users/authenticate", json_body={"email": str(body.email), "password": body.password})
-    return TokenResponse(access_token=issue_token({"id": str(user["id"]), "email": str(user["email"])}), expires_in=JWT_TTL_SECONDS, user={"id": str(user["id"]), "email": str(user["email"])})
+    user = await call_service(
+        PROFILE_URL,
+        "POST",
+        "/users/authenticate",
+        json_body={"email": str(body.email), "password": body.password},
+    )
+    return TokenResponse(
+        access_token=issue_token({"id": str(user["id"]), "email": str(user["email"])}),
+        expires_in=JWT_TTL_SECONDS,
+        user={"id": str(user["id"]), "email": str(user["email"])},
+    )
 
 
 @app.get("/profile")
@@ -343,24 +468,41 @@ async def get_profile(user: dict[str, str] = Depends(current_user)):
 async def put_profile(body: Profile, user: dict[str, str] = Depends(current_user)):
     if body.user_id != user["id"]:
         raise HTTPException(403, "Profile owner mismatch")
-    return await call_service(PROFILE_URL, "PUT", f"/users/{user['id']}/profile", json_body=body.model_dump(mode="json"))
+    return await call_service(
+        PROFILE_URL,
+        "PUT",
+        f"/users/{user['id']}/profile",
+        json_body=body.model_dump(mode="json"),
+    )
 
 
 @app.get("/market/search")
-def market_search(q: str = "", limit: int = 12, user: dict[str, str] = Depends(current_user)):
+def market_search(
+    q: str = "", limit: int = 12, user: dict[str, str] = Depends(current_user)
+):
     del user
     if len(q) > 200 or not 1 <= limit <= 50:
         raise HTTPException(422, "Query must be at most 200 characters and limit 1-50")
-    return {"source": "project_snapshot", "total": len(market_cards()), "results": search_cards(q, limit)}
+    return {
+        "source": "project_snapshot",
+        "total": len(market_cards()),
+        "results": search_cards(q, limit),
+    }
 
 
 @app.get("/market/recommended")
-async def market_recommended(limit: int = 8, user: dict[str, str] = Depends(current_user)):
+async def market_recommended(
+    limit: int = 8, user: dict[str, str] = Depends(current_user)
+):
     if not 1 <= limit <= 20:
         raise HTTPException(422, "Limit must be 1-20")
     profile = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/profile")
     skills, interests = profile.get("skills") or [], profile.get("interests") or []
-    return {"source": "project_snapshot", "based_on": {"skills": skills, "interests": interests}, "results": recommend_cards(skills, interests, limit)}
+    return {
+        "source": "project_snapshot",
+        "based_on": {"skills": skills, "interests": interests},
+        "results": recommend_cards(skills, interests, limit),
+    }
 
 
 @app.post("/discover")
@@ -368,77 +510,143 @@ async def discover(body: DiscoverRequest, user: dict[str, str] = Depends(current
     profile = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/profile")
     run_id = str(uuid4())
     if body.deep_search:
-        approval = await call_service(PROFILE_URL, "POST", "/approvals", json_body={"run_id": run_id, "reason": "Optional deep discovery. Phase 5 records consent and searches the collected snapshot; online collection is not connected yet."})
-        run_state = {"run_id": run_id, "user_id": user["id"], "mode": "discover", "state": "needs_approval", "niche": body.niche, "limit": body.limit, "approval_id": approval["id"], "estimated_usd": 0.0}
+        approval = await call_service(
+            PROFILE_URL,
+            "POST",
+            "/approvals",
+            json_body={
+                "run_id": run_id,
+                "reason": "Optional deep discovery. Phase 5 records consent and searches the collected snapshot; online collection is not connected yet.",
+            },
+        )
+        run_state = {
+            "run_id": run_id,
+            "user_id": user["id"],
+            "mode": "discover",
+            "state": "needs_approval",
+            "niche": body.niche,
+            "limit": body.limit,
+            "approval_id": approval["id"],
+            "estimated_usd": 0.0,
+        }
         save_run_state(run_id, run_state)
-        await call_service(PROFILE_URL, "PUT", f"/runs/{run_id}", json_body={"user_id": user["id"], "idea_id": None, "mode": "discover", "state": "needs_approval", "state_json": {"niche": body.niche}, "budget_json": {"estimated_usd": 0.0}})
-        emit(run_id, "needs_approval", {"approval_id": approval["id"], "estimated_usd": 0.0, "reason": "Optional deep discovery"})
+        await call_service(
+            PROFILE_URL,
+            "PUT",
+            f"/runs/{run_id}",
+            json_body={
+                "user_id": user["id"],
+                "idea_id": None,
+                "mode": "discover",
+                "state": "needs_approval",
+                "state_json": {"niche": body.niche},
+                "budget_json": {"estimated_usd": 0.0},
+            },
+        )
+        emit(
+            run_id,
+            "needs_approval",
+            {
+                "approval_id": approval["id"],
+                "estimated_usd": 0.0,
+                "reason": "Optional deep discovery",
+            },
+        )
         return run_state
     results = search_cards(body.niche, body.limit)
-    run_state = {"run_id": run_id, "user_id": user["id"], "mode": "discover", "state": "done", "niche": body.niche, "results": results}
+    run_state = {
+        "run_id": run_id,
+        "user_id": user["id"],
+        "mode": "discover",
+        "state": "done",
+        "niche": body.niche,
+        "results": results,
+    }
     save_run_state(run_id, run_state)
-    await call_service(PROFILE_URL, "PUT", f"/runs/{run_id}", json_body={"user_id": user["id"], "idea_id": None, "mode": "discover", "state": "done", "state_json": {"niche": body.niche, "result_count": len(results)}, "budget_json": {"estimated_usd": 0.0}})
-    emit(run_id, "agent_started", {"agent": "market-snapshot-search", "profile_goal": profile.get("goal")})
+    await call_service(
+        PROFILE_URL,
+        "PUT",
+        f"/runs/{run_id}",
+        json_body={
+            "user_id": user["id"],
+            "idea_id": None,
+            "mode": "discover",
+            "state": "done",
+            "state_json": {"niche": body.niche, "result_count": len(results)},
+            "budget_json": {"estimated_usd": 0.0},
+        },
+    )
+    emit(
+        run_id,
+        "agent_started",
+        {"agent": "market-snapshot-search", "profile_goal": profile.get("goal")},
+    )
     emit(run_id, "tool_call", {"tool": "local-project-snapshot", "cards": len(results)})
     emit(run_id, "done", {"result_count": len(results), "source": "project_snapshot"})
     RUNS.labels("discover").inc()
     return run_state
 
 
-async def evaluate_run(run_id: str, state: dict[str, Any], answer: str) -> dict[str, Any]:
-    uid = state["user_id"]
-    profile = await call_service(PROFILE_URL, "GET", f"/users/{uid}/profile")
-    query = " ".join((state["idea"], state.get("audience", ""), answer))
-    cards = search_cards(query, 12)
-    existing_profile = Profile.model_validate({"user_id": uid, **{key: value for key, value in profile.items() if key != "version"}})
-    idea_record = {"name": state["idea"][:120], "description": state["idea"], "audience": state.get("audience", ""), "answer": answer, "evidence": cards, "source": "phase5-market-snapshot", "run_id": run_id}
-    stored = await call_service(PROFILE_URL, "POST", f"/users/{uid}/ideas", json_body=idea_record)
-    idea_id = str(stored["idea_id"])
-    version = int(stored["version"])
-    dimensions: list[Dimension] = ["demand_pain", "competition", "differentiation", "feasibility", "risk", "learning"]
-    scores = [DimensionScore(dimension=dimension, score=0, confidence=0, evidence_ids=[], features={}, reason="No validated scorer output is connected in Phase 5; abstaining rather than inventing a score.", rubric_version="v1", model="not_scored", abstained=True) for dimension in dimensions]
-    source_types = {card.get("source", "unknown") for card in cards}
-    evaluation = {"idea_id": idea_id, "run_id": run_id, "version": version, "profile": existing_profile.model_dump(mode="json"), "scores": [item.model_dump(mode="json") for item in scores], "independent_sources": len(cards), "platforms": len(source_types), "estimated_build_hours": float(max(1, int(profile.get("hours_per_week", 10)) * int(profile.get("weeks_available", 8)) * 0.2))}
-    state.update({"state": "running", "idea_id": idea_id, "version": version, "evaluation": evaluation, "answer": answer})
-    save_run_state(run_id, state)
-    await call_service(PROFILE_URL, "PUT", f"/runs/{run_id}", json_body={"user_id": uid, "idea_id": idea_id, "mode": "validate", "state": "running", "state_json": {"idea": state["idea"], "answer": answer}, "budget_json": {"estimated_usd": 0.0}})
-    emit(run_id, "agent_started", {"agent": "evidence-matcher"})
-    emit(run_id, "tool_call", {"tool": "project-market-snapshot", "cards": len(cards), "source_types": sorted(source_types)})
-    emit(run_id, "cost_update", {"estimated_usd": 0.0, "cache_hits": 0})
-    verdict = await call_service(VERDICT_URL, "POST", "/verdict", json_body=evaluation)
-    await call_service(PROFILE_URL, "POST", "/verdicts", json_body=verdict)
-    state.update({"state": "done", "verdict": verdict, "results": cards})
-    save_run_state(run_id, state)
-    await call_service(PROFILE_URL, "PUT", f"/runs/{run_id}", json_body={"user_id": uid, "idea_id": idea_id, "mode": "validate", "state": "done", "state_json": {"idea": state["idea"], "answer": answer}, "budget_json": {"estimated_usd": 0.0}})
-    emit(run_id, "done", {"verdict": verdict["verdict"], "idea_id": idea_id, "version": version})
-    return state
-
-
 @app.post("/validate")
 async def validate(body: ValidateRequest, user: dict[str, str] = Depends(current_user)):
-    run_id = str(uuid4())
-    state = {"run_id": run_id, "user_id": user["id"], "mode": "validate", "state": "needs_answer", "idea": body.idea, "audience": body.audience or ""}
-    save_run_state(run_id, state)
-    await call_service(PROFILE_URL, "PUT", f"/runs/{run_id}", json_body={"user_id": user["id"], "idea_id": None, "mode": "validate", "state": "needs_answer", "state_json": {"idea": body.idea, "audience": body.audience or ""}, "budget_json": {"estimated_usd": 0.0}})
-    emit(run_id, "agent_started", {"agent": "intake", "idea": body.idea[:80]})
-    emit(run_id, "needs_answer", {"question": "Who will use this first, and how will they find it?"})
     RUNS.labels("validate").inc()
-    if body.audience:
-        return await evaluate_run(run_id, state, body.audience)
-    return state | {"question": "Who will use this first, and how will they find it?"}
+    return await call_service(
+        ORCHESTRATOR_URL,
+        "POST",
+        "/validate",
+        json_body={
+            "user_id": user["id"],
+            "idea": body.idea,
+            "audience": body.audience or "",
+            "stream": True,
+        },
+    )
 
 
 @app.post("/runs/{run_id}/answer")
-async def answer(run_id: str, body: AnswerRequest, user: dict[str, str] = Depends(current_user)):
-    state = read_run_state(run_id, user["id"])
-    if state["mode"] != "validate" or state["state"] != "needs_answer":
-        raise HTTPException(409, "This run is not waiting for an answer")
-    return await evaluate_run(run_id, state, body.answer)
+async def answer(
+    run_id: str, body: AnswerRequest, user: dict[str, str] = Depends(current_user)
+):
+    return await call_service(
+        ORCHESTRATOR_URL,
+        "POST",
+        f"/runs/{run_id}/answer",
+        json_body={"user_id": user["id"], "answer": body.answer},
+    )
+
+
+async def owned_run(run_id, user_id):
+    try:
+        return read_run_state(run_id, user_id)
+    except HTTPException as exc:
+        if exc.status_code != 404:
+            raise
+        raw = redis_client().get(f"run:{run_id}:state")
+        if raw:
+            raise
+    try:
+        stored = await call_service(PROFILE_URL, "GET", f"/runs/{run_id}")
+    except HTTPException as exc:
+        if exc.status_code == 404:
+            raise HTTPException(404, "Run not found") from exc
+        raise
+    if stored["user_id"] != user_id:
+        raise HTTPException(404, "Run unavailable")
+    return stored["state_json"]
 
 
 @app.get("/runs/{run_id}")
 async def get_run(run_id: str, user: dict[str, str] = Depends(current_user)):
-    state = read_run_state(run_id, user["id"])
+    state = await owned_run(run_id, user["id"])
+    if state.get("phase") == "CARD":
+        profile = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/profile")
+        if profile["version"] != state["profile"]["version"]:
+            return await call_service(
+                ORCHESTRATOR_URL,
+                "POST",
+                f"/runs/{run_id}/recompute",
+                json_body={"user_id": user["id"]},
+            )
     if state.get("state") == "done":
         return state
     stored = await call_service(PROFILE_URL, "GET", f"/runs/{run_id}")
@@ -446,8 +654,13 @@ async def get_run(run_id: str, user: dict[str, str] = Depends(current_user)):
 
 
 @app.get("/runs/{run_id}/events")
-async def run_events(run_id: str, request: Request, last_event_id: str | None = Header(default=None, alias="Last-Event-ID"), user: dict[str, str] = Depends(current_user)):
-    read_run_state(run_id, user["id"])
+async def run_events(
+    run_id: str,
+    request: Request,
+    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+    user: dict[str, str] = Depends(current_user),
+):
+    await owned_run(run_id, user["id"])
     start = last_event_id or "0-0"
 
     async def stream():
@@ -456,7 +669,12 @@ async def run_events(run_id: str, request: Request, last_event_id: str | None = 
         while time.monotonic() < end_at:
             if await request.is_disconnected():
                 break
-            rows = await asyncio.to_thread(redis_client().xread, {f"run:{run_id}:events": cursor}, count=100, block=3000)
+            rows = await asyncio.to_thread(
+                redis_client().xread,
+                {f"run:{run_id}:events": cursor},
+                count=100,
+                block=3000,
+            )
             if not rows:
                 yield ": keep-alive\n\n"
                 continue
@@ -467,22 +685,48 @@ async def run_events(run_id: str, request: Request, last_event_id: str | None = 
                     if fields["event"] == "done":
                         return
 
-    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/runs/{run_id}/approve")
-async def approve(run_id: str, body: ApprovalRequest, user: dict[str, str] = Depends(current_user)):
-    state = read_run_state(run_id, user["id"])
+async def approve(
+    run_id: str, body: ApprovalRequest, user: dict[str, str] = Depends(current_user)
+):
+    state = await owned_run(run_id, user["id"])
+    if state.get("mode") == "validate":
+        return await call_service(
+            ORCHESTRATOR_URL,
+            "POST",
+            f"/runs/{run_id}/approve",
+            json_body={"user_id": user["id"], "decision": body.decision},
+        )
     if state.get("state") != "needs_approval":
         raise HTTPException(409, "Run is not waiting for approval")
-    decision = await call_service(PROFILE_URL, "PUT", f"/approvals/{state['approval_id']}", json_body={"decision": body.decision})
-    state.update({"state": "approved" if body.decision else "declined", "approval": decision})
+    decision = await call_service(
+        PROFILE_URL,
+        "PUT",
+        f"/approvals/{state['approval_id']}",
+        json_body={"decision": body.decision},
+    )
+    state.update(
+        {"state": "approved" if body.decision else "declined", "approval": decision}
+    )
     if body.decision and state.get("mode") == "discover":
-        state["results"] = search_cards(state.get("niche", ""), int(state.get("limit", 12)))
+        state["results"] = search_cards(
+            state.get("niche", ""), int(state.get("limit", 12))
+        )
         state["state"] = "done"
     save_run_state(run_id, state)
     if state["state"] == "done":
-        emit(run_id, "done", {"approval": "approved", "result_count": len(state.get("results", []))})
+        emit(
+            run_id,
+            "done",
+            {"approval": "approved", "result_count": len(state.get("results", []))},
+        )
     else:
         emit(run_id, "done", {"approval": "declined"})
     return state
@@ -495,53 +739,123 @@ async def ideas(user: dict[str, str] = Depends(current_user)):
 
 @app.post("/ideas", status_code=201)
 async def save_idea(body: IdeaWrite, user: dict[str, str] = Depends(current_user)):
-    return await call_service(PROFILE_URL, "POST", f"/users/{user['id']}/ideas", json_body=body.model_dump(mode="json"))
+    return await call_service(
+        PROFILE_URL,
+        "POST",
+        f"/users/{user['id']}/ideas",
+        json_body=body.model_dump(mode="json"),
+    )
 
 
 @app.post("/ideas/{idea_id}/versions", status_code=201)
-async def create_version(idea_id: str, body: IdeaWrite, user: dict[str, str] = Depends(current_user)):
-    return await call_service(PROFILE_URL, "POST", f"/users/{user['id']}/ideas/{idea_id}/versions", json_body=body.model_dump(mode="json"))
+async def create_version(
+    idea_id: str, body: IdeaWrite, user: dict[str, str] = Depends(current_user)
+):
+    return await call_service(
+        PROFILE_URL,
+        "POST",
+        f"/users/{user['id']}/ideas/{idea_id}/versions",
+        json_body=body.model_dump(mode="json"),
+    )
 
 
 @app.get("/ideas/{idea_id}/versions")
 async def idea_versions(idea_id: str, user: dict[str, str] = Depends(current_user)):
-    return await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/ideas/{idea_id}/versions")
+    return await call_service(
+        PROFILE_URL, "GET", f"/users/{user['id']}/ideas/{idea_id}/versions"
+    )
 
 
 @app.get("/compare")
 async def compare(a: str, b: str, user: dict[str, str] = Depends(current_user)):
-    return await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/compare", params={"a": a, "b": b})
+    return await call_service(
+        PROFILE_URL, "GET", f"/users/{user['id']}/compare", params={"a": a, "b": b}
+    )
 
 
 @app.post("/ideas/{idea_id}/whatif")
-async def what_if(idea_id: str, body: WhatIfRequest, user: dict[str, str] = Depends(current_user)):
-    history = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/ideas/{idea_id}/versions")
+async def what_if(
+    idea_id: str, body: WhatIfRequest, user: dict[str, str] = Depends(current_user)
+):
+    history = await call_service(
+        PROFILE_URL, "GET", f"/users/{user['id']}/ideas/{idea_id}/versions"
+    )
     if not history:
         raise HTTPException(404, "Idea not found")
-    latest = next((row for row in history if row.get("version") == max(item.get("version", 0) for item in history)), history[0])
+    latest = next(
+        (
+            row
+            for row in history
+            if row.get("version") == max(item.get("version", 0) for item in history)
+        ),
+        history[0],
+    )
     run_id = latest.get("body", {}).get("run_id")
-    state = read_run_state(run_id, user["id"]) if run_id else None
+    state = await owned_run(run_id, user["id"]) if run_id else None
+    if state and state.get("phase") == "CARD":
+        state = await call_service(
+            ORCHESTRATOR_URL,
+            "POST",
+            f"/runs/{run_id}/recompute",
+            json_body={"user_id": user["id"], "answer": body.change or ""},
+        )
     evaluation = (state or {}).get("evaluation")
     if not evaluation:
-        return {"available": False, "reason": "No evidence-backed scores are available for a what-if calculation."}
+        return {
+            "available": False,
+            "reason": "No evidence-backed scores are available for a what-if calculation.",
+        }
     proposal = await call_service(VERDICT_URL, "POST", "/whatif", json_body=evaluation)
-    return {"available": proposal is not None, "proposal": proposal, "requested_change": body.change}
+    return {
+        "available": proposal is not None,
+        "proposal": proposal,
+        "requested_change": body.change,
+    }
 
 
 @app.post("/ideas/{idea_id}/challenge")
-async def challenge(idea_id: str, body: ChallengeRequest, user: dict[str, str] = Depends(current_user)):
-    history = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/ideas/{idea_id}/versions")
+async def challenge(
+    idea_id: str, body: ChallengeRequest, user: dict[str, str] = Depends(current_user)
+):
+    history = await call_service(
+        PROFILE_URL, "GET", f"/users/{user['id']}/ideas/{idea_id}/versions"
+    )
     if not history:
         raise HTTPException(404, "Idea not found")
-    record = {"challenge_id": str(uuid4()), "idea_id": idea_id, "user_id": user["id"], "dimension": body.dimension, "claim": body.claim, "state": "queued_for_critic", "created_at": int(time.time())}
-    client = redis_client()
-    key = f"idea:{idea_id}:challenges"
-    client.rpush(key, json.dumps(record, separators=(",", ":")))
-    client.expire(key, 30 * 86400)
-    return {**record, "message": "Challenge saved. Critic review is not connected in Phase 5; the verdict has not changed."}
+    run_id = history[0].get("body", {}).get("run_id")
+    if not run_id:
+        raise HTTPException(409, "Idea has no validation evidence")
+    state = await owned_run(run_id, user["id"])
+    rows = state.get("results", [])
+    score = next(
+        (
+            r
+            for r in state.get("evaluation", {}).get("scores", [])
+            if r["dimension"] == body.dimension
+        ),
+        {},
+    )
+    claim = {
+        "id": str(uuid4()),
+        "text": body.claim,
+        "evidence_ids": score.get("evidence_ids", []),
+    }
+    result = await call_service(
+        os.getenv("CRITIC_URL", "http://critic:8000"),
+        "POST",
+        "/check",
+        json_body={"run_id": run_id, "claims": [claim], "evidence": rows},
+    )
+    reviewed = result["claims"][0]
+    return {**reviewed, "message": reviewed["reason"]}
 
 
 @app.get("/runs/{run_id}/approvals")
 async def run_approvals(run_id: str, user: dict[str, str] = Depends(current_user)):
-    read_run_state(run_id, user["id"])
+    await owned_run(run_id, user["id"])
     return await call_service(PROFILE_URL, "GET", f"/runs/{run_id}/approvals")
+
+
+@app.post("/runs/{run_id}/decline")
+async def decline(run_id: str, user: dict[str, str] = Depends(current_user)):
+    return await approve(run_id, ApprovalRequest(decision=False), user)

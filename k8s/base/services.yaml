@@ -181,6 +181,7 @@ spec:
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        - configMapRef: { name: rubric-versions }
         ports: [{ containerPort: 8000 }]
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
@@ -278,6 +279,7 @@ spec:
         envFrom:
         - configMapRef: { name: platform-config }
         - secretRef: { name: api-keys, optional: true }
+        - secretRef: { name: llm-pricing, optional: true }
         ports: [{ containerPort: 8000 }]
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
@@ -470,6 +472,7 @@ spec:
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        - configMapRef: { name: rubric-versions }
         ports: [{ containerPort: 8000 }]
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
@@ -509,14 +512,17 @@ spec:
   template:
     metadata: { labels: { app: scorer } }
     spec:
-      securityContext: { runAsNonRoot: true }
+      securityContext: { runAsNonRoot: true, fsGroup: 10001 }
       containers:
       - name: scorer
         image: k3d-idea-registry:5001/scorer:0000000
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        - configMapRef: { name: rubric-versions }
         ports: [{ containerPort: 8000 }]
+        volumeMounts:
+        - { name: scorer-model, mountPath: /models, readOnly: true }
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
           initialDelaySeconds: 2
@@ -531,6 +537,25 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
+      - name: llama-server
+        image: ghcr.io/ggml-org/llama.cpp:server-b12760
+        imagePullPolicy: IfNotPresent
+        args: ["-m", "/models/model.gguf", "--alias", "phase8-scorer", "--host", "0.0.0.0", "--port", "8080", "--ctx-size", "2048", "--parallel", "1"]
+        ports: [{ containerPort: 8080 }]
+        volumeMounts:
+        - { name: scorer-model, mountPath: /models, readOnly: true }
+        resources:
+          requests: { cpu: "1", memory: 2Gi }
+          limits: { cpu: "3", memory: 4Gi }
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          runAsGroup: 10001
+          allowPrivilegeEscalation: false
+          capabilities: { drop: [ALL] }
+      volumes:
+      - name: scorer-model
+        persistentVolumeClaim: { claimName: scorer-models }
 ---
 apiVersion: v1
 kind: Service
