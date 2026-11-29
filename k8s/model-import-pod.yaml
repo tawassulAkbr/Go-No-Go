@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: model-import
+  namespace: idea-validator
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 10001
+  containers:
+  - name: copy-helper
+    image: busybox:1.37.0
+    command: ["sh", "-c", "sleep 3600"]
+    volumeMounts:
+    - name: models
+      mountPath: /models
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities: { drop: [ALL] }
+  volumes:
+  - name: models
+    persistentVolumeClaim:
+      claimName: scorer-models
