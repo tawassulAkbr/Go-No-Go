@@ -26,7 +26,7 @@ jobs:
     - run: ruff check libs services jobs
     - run: mypy libs/contracts/src libs/platform_stub/src libs/tracing/src
     - run: mypy --explicit-package-bases services/verdict/src
-    - run: python -m pytest --import-mode=importlib libs/contracts libs/platform_stub libs/tracing services jobs/ingestion jobs/finetune/tests eval/retrieval/test_metrics.py scripts/tests --cov=services.verdict.src.engine --cov-branch --cov-fail-under=98 -q
+    - run: python -m pytest --import-mode=importlib libs/contracts libs/platform_stub libs/tracing services jobs/ingestion jobs/finetune/tests jobs/evaluation/tests eval/retrieval/test_metrics.py eval/retrieval/test_import_review.py scripts/tests --cov=services.verdict.src.engine --cov-branch --cov-fail-under=98 -q
     - name: Retrieval quality gate
       run: |
         if [ -f eval/retrieval/baseline.json ]; then
