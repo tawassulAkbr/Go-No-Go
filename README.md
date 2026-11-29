@@ -10,7 +10,7 @@ An interactive multi-agent system that helps a student choose a project. It coll
 
 > **The verdict is made by code, not by a language model.** Models produce six evidence-backed scores (0–5). A deterministic, unit-tested engine (M11) applies hard gates, weights, thresholds, confidence and a sensitivity check. This is decision support, not a prediction of success.
 
-The target deployment uses Kubernetes, GitHub Actions and Jenkins. Phase 0 is complete per team confirmation. Phase 1 adds the installable shared contracts and the repository workflow. Phase 2 adds deployable service stubs and a clearly marked demo UI; [workstation and team sign-off](docs/Phases/P02_manual_signoff.md) remains required before claiming a running deployment. Phase 3 adds the real M11 Verdict Engine API and versioned rubrics; the UI demo still returns labelled demo data until the later workflow phases connect real evidence and scores.
+The target deployment uses Kubernetes, GitHub Actions and Jenkins. Shared contracts, service code, the deterministic Verdict Engine, a three-source data snapshot, the authenticated UI/gateway, retrieval and scorer workflows are implemented. The [Phase 0–8 acceptance audit](docs/evidence/phase0-8/status.md) records what was actually checked and what still needs the full cluster, Jenkins, a second workstation, human labels or GPU training. A one-node k3d cluster runs M11 on this PC, but the full application deployment is not signed off.
 
 ---
 
@@ -226,7 +226,7 @@ kubectl create secret generic api-keys -n idea-validator `
   --from-literal=XAI_API_KEY=$env:XAI_API_KEY
 ```
 
-M5 tries local Ollama first (`OLLAMA_BASE_URL`, defaulting to the host Ollama address in Compose/k3d), then OpenAI, then xAI when each provider has a key. Ollama needs the selected model pulled locally. Hosted fallback also needs `llm-pricing` with `LLM_INPUT_USD_PER_MILLION` and `LLM_OUTPUT_USD_PER_MILLION`; requests fail closed if no provider is configured or all configured providers are unavailable.
+M5 tries local Ollama first, then OpenAI, then xAI by default; set `LLM_PROVIDER_ORDER` to change that order. For Compose, pull the selected model after starting the Ollama service with `docker compose --profile app exec ollama ollama pull qwen2.5:1.5b-instruct`. Hosted fallback needs provider-specific prices in `llm-pricing`: `OPENAI_INPUT_USD_PER_MILLION`, `OPENAI_OUTPUT_USD_PER_MILLION`, `XAI_INPUT_USD_PER_MILLION`, and `XAI_OUTPUT_USD_PER_MILLION`. No provider key is required for Ollama. Never commit a populated `.env` or a Kubernetes Secret.
 
 Also create the database password and JWT secret the same way (names are listed in `.env.example`).
 
@@ -263,13 +263,16 @@ kubectl wait --for=jsonpath='{.status.phase}'=Bound pvc/scorer-models -n idea-va
 kubectl apply -f k8s/model-import-pod.yaml
 kubectl wait --for=condition=Ready pod/model-import -n idea-validator --timeout=120s
 kubectl cp .\model.gguf idea-validator/model-import:/models/model.gguf
+Set-Content -Path .\Modelfile -Value 'FROM /models/model.gguf'
+kubectl cp .\Modelfile idea-validator/model-import:/models/Modelfile
 kubectl delete pod model-import -n idea-validator
 kubectl apply -k k8s/overlays/local
+kubectl exec -n idea-validator deploy/scorer -c ollama -- ollama create phase8-scorer -f /models/Modelfile
 ```
 
-If the model is not loaded, M10 falls back to the hosted model and logs each fallback.
+Ollama needs a model registered in its local store before M10 can score. For Compose, run `docker compose --profile app up -d ollama`, then `docker compose --profile app exec ollama ollama pull qwen2.5:1.5b-instruct`. The model remains in the `ollama_models` volume. Kubernetes uses the imported `phase8-scorer` model name configured in `rubric-versions`. The cluster's restricted egress means model weights must be imported; it cannot pull them itself. If Ollama or the named model is unavailable, M10 tries the hosted M5 path and logs the fallback. The local model needs enough free RAM and disk; the current small one-node acceptance cluster is insufficient for the full scorer workload.
 
-Run the checked-set comparison with `BASE_SCORER_URL` and `TUNED_SCORER_URL` set to local llama-server endpoints, plus M5 configured for the hosted model:
+Run the checked-set comparison with `BASE_SCORER_URL` and `TUNED_SCORER_URL` set to Ollama endpoints, `BASE_SCORER_MODEL` and `TUNED_SCORER_MODEL` set to their registered model names, plus M5 configured for the hosted model:
 
 ```bash
 python jobs/evaluation/compare_models.py --test jobs/finetune/data/test.jsonl --failure-note "Explain this measured case using its evidence and rubric."
@@ -424,7 +427,7 @@ Every workload has liveness and readiness probes, runs as non-root with a pinned
 | M7 | `analyst` | 8107 | `analyst:8000` |
 | M8 | `ideation` | 8108 | `ideation:8000` |
 | M9 | `validators` | 8109 | `validators:8000` |
-| M10 | `scorer` (+ `llama-server` sidecar) | 8110 | `scorer:8000` |
+| M10 | `scorer` (+ `ollama` sidecar) | 8110 | `scorer:8000` |
 | M11 | `verdict` | 8111 | `verdict:8000` |
 | M12 | `critic` | 8112 | `critic:8000` |
 | M13 | `agentops` | 8113 | `agentops:8000` |

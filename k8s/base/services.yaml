@@ -278,7 +278,7 @@ spec:
         imagePullPolicy: Always
         env:
         - { name: OLLAMA_BASE_URL, value: http://host.k3d.internal:11434/v1 }
-        - { name: OLLAMA_MODEL, value: llama3.2 }
+        - { name: OLLAMA_MODEL, value: qwen2.5:1.5b-instruct }
         envFrom:
         - configMapRef: { name: platform-config }
         - secretRef: { name: api-keys, optional: true }
@@ -540,13 +540,16 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
-      - name: llama-server
-        image: ghcr.io/ggml-org/llama.cpp:server-b12760
+      - name: ollama
+        image: ollama/ollama:0.12.6
         imagePullPolicy: IfNotPresent
-        args: ["-m", "/models/model.gguf", "--alias", "phase8-scorer", "--host", "0.0.0.0", "--port", "8080", "--ctx-size", "2048", "--parallel", "1"]
-        ports: [{ containerPort: 8080 }]
+        env:
+        - { name: OLLAMA_HOST, value: "0.0.0.0:11434" }
+        - { name: OLLAMA_MODELS, value: /models/ollama }
+        - { name: HOME, value: /models }
+        ports: [{ containerPort: 11434 }]
         volumeMounts:
-        - { name: scorer-model, mountPath: /models, readOnly: true }
+        - { name: scorer-model, mountPath: /models }
         resources:
           requests: { cpu: "1", memory: 2Gi }
           limits: { cpu: "3", memory: 4Gi }
