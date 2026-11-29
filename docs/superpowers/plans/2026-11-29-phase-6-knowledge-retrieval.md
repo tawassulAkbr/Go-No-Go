@@ -4,7 +4,7 @@
 
 **Goal:** Deliver cited hybrid retrieval, niche trends and gaps over the project's collected card snapshot.
 
-**Architecture:** M6 reads the existing Qdrant `idea_cards_v1` vectors and a local copy of the committed snapshot. It fuses vector and BM25 ranks, reranks candidates, validates cited evidence, and exposes coverage statistics. M7 consumes the same snapshot to compute named niches, monthly counts, trend labels and cited gap candidates without inventing customer demand.
+**Architecture:** M6 reads the existing Qdrant `idea_cards_v1` vectors and live Postgres cards, with the committed snapshot as an offline fallback. It fuses vector and BM25 ranks, reranks candidates, validates cited evidence, and exposes coverage statistics. M7 consumes the same cards to compute named niches, monthly counts, trend labels and cited gap candidates without inventing customer demand.
 
 **Tech Stack:** Python 3.12, FastAPI, Pydantic contracts, Qdrant, BM25, FastEmbed cross encoder, Redis and pytest.
 
