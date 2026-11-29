@@ -23,7 +23,14 @@ jobs:
     - run: ruff check libs services
     - run: mypy libs/contracts/src libs/platform_stub/src libs/tracing/src
     - run: mypy --explicit-package-bases services/verdict/src
-    - run: python -m pytest --import-mode=importlib libs/contracts libs/platform_stub libs/tracing services jobs/ingestion --cov=services.verdict.src.engine --cov-branch --cov-fail-under=98 -q
+    - run: python -m pytest --import-mode=importlib libs/contracts libs/platform_stub libs/tracing services jobs/ingestion eval/retrieval/test_metrics.py --cov=services.verdict.src.engine --cov-branch --cov-fail-under=98 -q
+    - name: Retrieval quality gate
+      run: |
+        if [ -f eval/retrieval/baseline.json ]; then
+          python -m pytest --import-mode=importlib eval/retrieval/test_gate.py -q
+        else
+          echo '::warning::Retrieval quality gate pending two-member human query and relevance review'
+        fi
   ui:
     runs-on: ubuntu-latest
     steps:
