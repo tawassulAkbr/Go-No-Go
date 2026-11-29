@@ -114,6 +114,11 @@ async def compare(
         raise ValueError(
             f"comparison requires at least 60 checked test rows; found {len(examples)}"
         )
+    if {row.get("checked_by") for row in examples} != {"m1", "m2"}:
+        raise ValueError("comparison requires checked examples from both members")
+    keys = [(row.get("idea_id"), row.get("dimension")) for row in examples]
+    if len(set(keys)) != len(keys):
+        raise ValueError("comparison contains duplicate idea/dimension rows")
     model_rows: dict[str, list[dict[str, Any]]] = {
         name: [] for name in ("base", "fine_tuned", "hosted")
     }
@@ -121,7 +126,10 @@ async def compare(
     tuned_url = os.environ["TUNED_SCORER_URL"]
     for index, example in enumerate(examples):
         messages = scoring_messages(example)
-        gold = json.loads(messages[2]["content"])
+        gold = json.loads(example["messages"][2]["content"])
+        Rating.model_validate(gold)
+        if gold["score"] != example["score"]:
+            raise ValueError("human score differs from the checked chat label")
         allowed = set(example["available_evidence_ids"])
         for name, call in (
             ("base", lambda: local_call(base_url, messages)),
