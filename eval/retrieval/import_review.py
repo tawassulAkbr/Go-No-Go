@@ -9,7 +9,7 @@ from openpyxl import load_workbook
 
 from eval.retrieval.run import QUERIES
 
-SHEET = Path(__file__).with_name("review_sheet.xlsx")
+SHEET = Path(__file__).with_name("review_sheet.csv")
 
 
 def read_sheet(path: Path):
@@ -24,7 +24,15 @@ def read_sheet(path: Path):
         workbook.close()
     else:
         with path.open(newline="", encoding="utf-8-sig") as stream:
-            yield from csv.DictReader(stream)
+            for row in csv.DictReader(stream):
+                yield {
+                    "search_query": row.get("query") or row.get("search_query") or "",
+                    "result_title": row.get("candidate_name") or row.get("result_title") or "",
+                    "your_answer_yes_no": row.get("relevant_yes_no_unclear") or row.get("relevant_yes_no") or row.get("your_answer_yes_no") or "",
+                    "your_name": row.get("reviewer") or row.get("your_name") or "",
+                    "card_id": row.get("candidate_card_id") or row.get("card_id") or "",
+                    "link_works": row.get("link_works_yes_no_unclear"),
+                }
 
 
 def import_rows(path: Path = SHEET) -> list[dict]:
@@ -35,8 +43,21 @@ def import_rows(path: Path = SHEET) -> list[dict]:
     output = []
     for item in current:
         rows = judged[item["query"]]
+        if path.suffix.lower() == ".csv" and any(
+            row["link_works"] is not None
+            and row["link_works"].strip().lower() not in {"yes", "no"}
+            for row in rows
+        ):
+            raise ValueError(f"Unreviewed link status for: {item['query']}")
         if not rows or any(row["your_answer_yes_no"].strip().lower() not in {"yes", "no"} for row in rows):
             raise ValueError(f"Unreviewed candidates for: {item['query']}")
+        if any(
+            row.get("link_works") is not None
+            and row["your_answer_yes_no"].strip().lower() == "yes"
+            and row["link_works"].strip().lower() != "yes"
+            for row in rows
+        ):
+            raise ValueError(f"A relevant card has an unconfirmed link for: {item['query']}")
         reviewers = sorted({name.strip() for row in rows for name in row["your_name"].split(",") if name.strip()})
         if not reviewers:
             raise ValueError(f"Missing reviewer for: {item['query']}")
