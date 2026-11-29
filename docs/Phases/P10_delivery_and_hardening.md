@@ -136,3 +136,10 @@ If the first command *succeeds*, your CNI is not enforcing policies; check `kube
   Screenshot the **rollout** (good update) and the **rollback**.
 - [ ] ConfigMaps: `verdict-config` (weights, thresholds, floors), `rubric-versions`, `budgets`. Secrets: API keys, DB password (created by `kubectl create secret`, never committed).
 - [ ] `docker system df` and `k3d cluster stop` when not working, to save RAM and disk.
+
+### Deployment files added (runtime acceptance pending)
+
+- `k8s/base/gateway-hpa.yaml` adds a 60% CPU target and 1–4 gateway replicas. `k8s/base/evaluation-job.yaml` runs the deterministic M11 evaluation with a hard deadline, no retry loop, resource limits and a baseline regression check.
+- The evaluation Job requires reviewed `eval-labels` (`labelled.jsonl`) and `eval-baseline` (`baseline.json`) ConfigMaps. It deliberately fails when either input is missing. Once the team owns the data, create them with `kubectl create configmap eval-labels --from-file=labelled.jsonl=<reviewed-jsonl>` and `kubectl create configmap eval-baseline --from-file=baseline.json=<reviewed-baseline>`.
+- Build and push scripts now accept `REGISTRY`; local Windows builds default to `localhost:5001`, while Jenkins uses `k3d-idea-registry:5001` and must join the `k3d-idea-validator` Docker network. The nightly Jenkins stage applies the commit-SHA evaluation image.
+- Compose now includes ideation and agentops, and the CI/local build matrix includes the dedicated evaluation image. Do not mark P10 done until the team runs it on its k3d cluster and captures HPA, network-policy, rollout, rollback and green/failing CI/Jenkins evidence. No container or cluster was started for these file changes.

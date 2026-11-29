@@ -222,8 +222,11 @@ scripts\build_push.ps1
 kubectl create secret generic api-keys -n idea-validator `
   --from-literal=GITHUB_TOKEN=$env:GITHUB_TOKEN `
   --from-literal=PRODUCTHUNT_TOKEN=$env:PRODUCTHUNT_TOKEN `
-  --from-literal=LLM_API_KEY=$env:LLM_API_KEY
+  --from-literal=OPENAI_API_KEY=$env:OPENAI_API_KEY `
+  --from-literal=XAI_API_KEY=$env:XAI_API_KEY
 ```
+
+M5 tries local Ollama first (`OLLAMA_BASE_URL`, defaulting to the host Ollama address in Compose/k3d), then OpenAI, then xAI when each provider has a key. Ollama needs the selected model pulled locally. Hosted fallback also needs `llm-pricing` with `LLM_INPUT_USD_PER_MILLION` and `LLM_OUTPUT_USD_PER_MILLION`; requests fail closed if no provider is configured or all configured providers are unavailable.
 
 Also create the database password and JWT secret the same way (names are listed in `.env.example`).
 
@@ -344,7 +347,7 @@ ruff check . ; mypy services libs
 
 - **Verdict Engine tests** cover every gate (pass and fail), gate order, each threshold edge (69.99 / 70.00, 49.99 / 50.00, floor 1.5), confidence, the challenge cap, the 14 sensitivity runs, what-if, determinism, abstained-dimension handling and the worked example.
 - **Behaviour tests** replay recorded model responses (no live model): invalid JSON from a scorer, a tool timeout, an empty source and a poisoned page.
-- **Evaluation harness** (`jobs/evaluation/`) runs the system over `eval/labelled/` and writes agreement, a confusion matrix and behaviour checks to `eval/results/`. It runs as a Kubernetes Job and nightly in Jenkins, compared with `eval/baseline.json`.
+- **M11 evaluation runner** (`jobs/evaluation/`) sends team-labelled score cases to the verdict API, reports accuracy/confusion counts, and fails if accuracy drops below the mounted baseline tolerance. Kubernetes/Jenkins wiring is checked in; reviewed cases and the baseline ConfigMaps must be supplied before it can run green. This does not replace the broader M13 behavior suite.
 - **Leakage guard:** `python scripts\check_leakage.py` fails if any labelled idea appears in the fine-tuning training set.
 
 ---
@@ -480,3 +483,4 @@ Both members commit code, review each other's pull requests and can explain the 
 - Jenkins runs as root with the host Docker socket, a lab convenience for a single laptop.
 - The system is sized for a development laptop (k3d, CPU-only model serving).
 - Phase 9 is in progress on `feat/phase-9-discover-challenge-whatif`: signed-in Discover now connects M7 gaps to M8 Ideator/Skeptic/M12 and returns cited candidates; bounded debate and selective what-if revalidation are implemented. Survivors still need a complete automatic Validate/M11 run and verdict-based ranking, and the Gap Analyst and KB clone-check remain to be completed. Do not present Phase 9 as complete until these acceptance items pass.
+- Dockerfiles, Compose, k3d manifests, CI image builds, Jenkins deployment, a gateway HPA and a nightly M11 Job are checked in. Runtime acceptance is pending: no Docker/Kubernetes services were started for this pass, there is no cluster/NetworkPolicy/rollout evidence, and the evaluation Job requires team-reviewed label and baseline ConfigMaps before it can pass.
