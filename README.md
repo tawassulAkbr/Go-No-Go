@@ -10,7 +10,7 @@ An interactive multi-agent system that helps a student choose a project. It coll
 
 > **The verdict is made by code, not by a language model.** Models produce six evidence-backed scores (0–5). A deterministic, unit-tested engine (M11) applies hard gates, weights, thresholds, confidence and a sensitivity check. This is decision support, not a prediction of success.
 
-The target deployment uses Kubernetes, GitHub Actions and Jenkins. Shared contracts, service code, the deterministic Verdict Engine, a three-source data snapshot, and the authenticated UI/gateway are implemented. [Phase 0–5 acceptance status](docs/evidence/phase0-5/status.md) records what was actually checked and what still needs the target cluster, Jenkins, a second workstation, or human labels. In particular, this workstation does not currently meet the Phase 0 disk-space requirement, so a live Kubernetes deployment is not signed off.
+The target deployment uses Kubernetes, GitHub Actions and Jenkins. Shared contracts, service code, the deterministic Verdict Engine, a three-source data snapshot, the authenticated UI/gateway, retrieval and scorer workflows are implemented. The [Phase 0–8 acceptance audit](docs/evidence/phase0-8/status.md) records what was actually checked and what still needs the full cluster, Jenkins, a second workstation, human labels or GPU training. A one-node k3d cluster runs M11 on this PC, but the full application deployment is not signed off.
 
 ---
 
