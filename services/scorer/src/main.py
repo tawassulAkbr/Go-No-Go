@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from llm import LLMClient, upstream_errors
 from llm.scoring import DIMENSIONS, SCHEMAS
-from tracing import trace_step
+from tracing import instrument_fastapi, trace_step
 
 app = FastAPI(title="M10 scoring model")
 fallbacks = Counter(
@@ -251,7 +251,7 @@ async def ready():
     # Hosted M5 remains a viable serving path while the local model is unavailable.
     tools = os.getenv("TOOLS_URL", "http://tools:8000").rstrip("/")
     try:
-        async with httpx.AsyncClient(timeout=0.8) as client:
+        async with httpx.AsyncClient(timeout=11) as client:
             response = await client.get(f"{tools}/llm/ready")
         response.raise_for_status()
         return {"status": "ready", "model": "hosted-fallback"}
@@ -267,3 +267,4 @@ async def metrics():
 
 
 upstream_errors(app)
+instrument_fastapi(app, "scorer")

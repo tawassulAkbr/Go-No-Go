@@ -6,6 +6,7 @@ resources:
 - services.yaml
 - stateful.yaml
 - scorer-model-pvc.yaml
+- agentops-pvc.yaml
 - eval-results-pvc.yaml
 - ingress.yaml
 - networkpolicy.yaml
@@ -18,6 +19,9 @@ resources:
 - cron-scout-rubygems.yaml
 - cron-scout-reddit.yaml
 configMapGenerator:
+- name: budgets
+  files:
+  - budgets.yaml=config/budgets.yaml
 - name: platform-config
   literals:
   - ORCHESTRATOR_URL=http://orchestrator:8000
