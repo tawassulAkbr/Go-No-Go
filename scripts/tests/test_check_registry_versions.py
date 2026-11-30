@@ -29,6 +29,34 @@ def test_registry_detects_a_versioned_file_changed_in_place(tmp_path):
     assert any("hashes do not match" in error for error in validate(tmp_path))
 
 
+def test_initial_registry_bootstrap_does_not_require_prior_evaluation(tmp_path):
+    rubric = tmp_path / "rubrics/demand_pain@v1.yaml"
+    rubric.parent.mkdir()
+    rubric.write_text("version: v1\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(
+        ["git", "config", "user.name", "Registry Test"], cwd=tmp_path, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "registry@example.invalid"],
+        cwd=tmp_path,
+        check=True,
+    )
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(
+        ["git", "commit", "-qm", "existing prompts and rubrics"],
+        cwd=tmp_path,
+        check=True,
+    )
+    base = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True
+    ).strip()
+
+    write_registry(tmp_path)
+
+    assert validate(tmp_path, base) == []
+
+
 def test_new_artifact_version_requires_passing_evaluation(tmp_path):
     rubric_v1 = tmp_path / "rubrics/demand_pain@v1.yaml"
     rubric_v1.parent.mkdir()
