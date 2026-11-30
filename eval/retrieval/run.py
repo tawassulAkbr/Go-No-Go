@@ -1,6 +1,7 @@
 """Measure retrieval quality on the human-labelled snapshot query set."""
 
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -81,7 +82,11 @@ def evaluate(index: Retrieval, queries: list[dict], reranker=None) -> dict:
         rankings = [[row["card_id"] for row in index.search(item["query"], 10, {}, mode=mode, reranker=reranker)]
                     for item in queries]
         results[mode] = metrics(rankings, relevant)
-    return {"snapshot_version": index.version, "queries": len(queries), "results": results}
+    query_set = hashlib.sha256(
+        json.dumps(queries, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    return {"snapshot_version": index.version, "query_set_sha256": query_set,
+            "queries": len(queries), "results": results}
 
 
 def main():
