@@ -12,7 +12,7 @@ The repository contains the training and serving pipeline, not model weights. Th
 | Training curve | Pending Colab/Kaggle run |
 | Actual settings | Replace this row with the downloaded training `settings.json` |
 
-Do not report P8 as accepted until the release URL, checksum and training curve have been filled using the real artifact. Verify the hash before importing it:
+Do not report P8 as accepted until the release URL, checksum and training curve have been filled using the real artifact. The exporter writes `model.gguf.sha256` beside the quantized file. Compare that digest with the downloaded release asset before importing it.
 
 ```powershell
 Get-FileHash .\model.gguf -Algorithm SHA256
