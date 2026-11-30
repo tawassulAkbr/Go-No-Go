@@ -7,7 +7,9 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
-from services.verdict.src.engine import VerdictConfig
+import yaml
+
+from services.verdict.src.engine import VerdictConfig, load_config
 
 LABELS = ("GO", "PIVOT", "NO-GO", "INSUFFICIENT_EVIDENCE")
 
@@ -126,3 +128,35 @@ def plot_confusion(report: dict[str, Any], destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(destination, dpi=160)
     plt.close(figure)
+
+
+def apply_reviewed_config(
+    report: dict[str, Any], approval: dict[str, Any], config_path: Path, new_version: str
+) -> None:
+    baseline = load_config(config_path)
+    candidate = VerdictConfig.model_validate(report["proposal"])
+    if baseline.version != report["baseline_version"] or candidate.version != baseline.version:
+        raise ValueError("baseline config version changed since tuning")
+    if not new_version.strip() or new_version == baseline.version:
+        raise ValueError("approved config needs a new version")
+    before = baseline.model_dump()
+    after = candidate.model_dump()
+    for key in ("version", "thresholds", "weights"):
+        before.pop(key)
+        after.pop(key)
+    if before != after:
+        raise ValueError("proposal changes rules beyond thresholds and weights")
+    old_metrics = report["baseline_holdout"]
+    new_metrics = report["proposal_holdout"]
+    if report["holdout_regressed"] or new_metrics["false_go_on_no_go"] > old_metrics["false_go_on_no_go"]:
+        raise ValueError("holdout safety regressed; config cannot be applied")
+    if candidate.weights != baseline.weights:
+        rationale = approval.get("weight_rationale")
+        if not isinstance(rationale, str) or not rationale.strip():
+            raise ValueError("weight changes need a documented rationale")
+    values = candidate.model_dump(mode="json")
+    values["version"] = new_version
+    VerdictConfig.model_validate(values)
+    temporary = config_path.with_suffix(".yaml.tmp")
+    temporary.write_text(yaml.safe_dump(values, sort_keys=False), encoding="utf-8")
+    temporary.replace(config_path)
