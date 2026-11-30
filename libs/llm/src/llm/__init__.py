@@ -8,6 +8,7 @@ import time
 import unicodedata
 from pathlib import Path
 import httpx
+from tracing import record_trace
 
 
 def fingerprint(value):
@@ -47,6 +48,7 @@ class LLMClient:
 
     async def chat(self, messages, schema=None):
         start = time.monotonic()
+        error = None
         payload = {"run_id": self.run_id, "messages": messages, "max_tokens": 1400}
         if schema:
             payload["output_schema"] = schema.model_json_schema()
@@ -61,6 +63,7 @@ class LLMClient:
                     response = await client.post(
                         os.getenv("TOOLS_URL", "http://tools:8000") + "/llm",
                         json=payload,
+                        headers={"x-run-id": self.run_id},
                     )
                     response.raise_for_status()
                     result = response.json()
@@ -76,26 +79,76 @@ class LLMClient:
                 if schema
                 else json.loads(result["content"])
             )
+        except Exception as exc:
+            error = type(exc).__name__
+            raise
         finally:
             self.metrics["latency_ms"] = round(1000 * (time.monotonic() - start))
-            print(
-                json.dumps(
-                    {
-                        "run_id": self.run_id,
-                        "kind": "decision",
-                        "step": "model_call",
-                        **self.metrics,
-                    }
-                )
+            record_trace(
+                {
+                    "run_id": self.run_id,
+                    "agent": "m5",
+                    "kind": "llm_call",
+                    "tool": "chat",
+                    "input": {"message_count": len(messages), "schema": bool(schema)},
+                    "output": {
+                        "model": self.model,
+                        "cache_hit": self.metrics["cache_hit"],
+                    },
+                    "tokens_in": self.metrics["tokens_in"],
+                    "tokens_out": self.metrics["tokens_out"],
+                    "cost_usd": self.metrics["cost"],
+                    "latency_ms": self.metrics["latency_ms"],
+                    "retries": self.metrics["retries"],
+                    "model": self.model,
+                    "cache_hit": self.metrics["cache_hit"],
+                    "error": error,
+                }
             )
 
 
 async def service(name, method, path, body=None):
     url = os.getenv(name.upper() + "_URL", f"http://{name}:8000") + path
+    run_id = body.get("run_id") if isinstance(body, dict) else None
+    start = time.monotonic()
     async with httpx.AsyncClient(timeout=90) as client:
-        result = await client.request(method, url, json=body)
-        result.raise_for_status()
-        return result.json()
+        try:
+            result = await client.request(
+                method,
+                url,
+                json=body,
+                headers={"x-run-id": run_id} if run_id else None,
+            )
+            result.raise_for_status()
+            value = result.json()
+            record_trace(
+                {
+                    "run_id": run_id or "unscoped",
+                    "agent": "service-client",
+                    "kind": "tool_call",
+                    "tool": f"{name}:{method.upper()} {path}",
+                    "input": {
+                        "keys": sorted(body) if isinstance(body, dict) else [],
+                        "status_code": result.status_code,
+                    },
+                    "output": value,
+                    "latency_ms": round(1000 * (time.monotonic() - start)),
+                }
+            )
+            return value
+        except httpx.HTTPError as exc:
+            record_trace(
+                {
+                    "run_id": run_id or "unscoped",
+                    "agent": "service-client",
+                    "kind": "tool_call",
+                    "tool": f"{name}:{method.upper()} {path}",
+                    "input": {"keys": sorted(body) if isinstance(body, dict) else []},
+                    "latency_ms": round(1000 * (time.monotonic() - start)),
+                    "error": type(exc).__name__,
+                }
+            )
+            raise
 
 
 def upstream_errors(app):

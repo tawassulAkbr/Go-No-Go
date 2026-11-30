@@ -26,6 +26,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
+from tracing import instrument_fastapi
 
 PROFILE_URL = os.getenv("PROFILE_URL", "http://profile:8000").rstrip("/")
 ORCHESTRATOR_URL = os.getenv("ORCHESTRATOR_URL", "http://orchestrator:8000").rstrip("/")
@@ -35,6 +36,8 @@ ANALYST_URL = os.getenv("ANALYST_URL", "http://analyst:8000").rstrip("/")
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379")
 JWT_SECRET = os.getenv("JWT_SECRET", "development-only-change-me")
 JWT_TTL_SECONDS = int(os.getenv("JWT_TTL_SECONDS", "3600"))
+
+
 def snapshot_path(module_file: Path, configured: str | None) -> Path:
     if configured:
         return Path(configured)
@@ -248,12 +251,15 @@ async def call_service(
 def emit(run_id: str, event: str, data: dict[str, Any]) -> str:
     client = redis_client()
     stream = f"run:{run_id}:events"
-    event_id = cast(str, client.xadd(
-        stream,
-        {"event": event, "data": json.dumps(data, separators=(",", ":"))},
-        maxlen=1000,
-        approximate=True,
-    ))
+    event_id = cast(
+        str,
+        client.xadd(
+            stream,
+            {"event": event, "data": json.dumps(data, separators=(",", ":"))},
+            maxlen=1000,
+            approximate=True,
+        ),
+    )
     client.expire(stream, 86400)
     return event_id
 
@@ -604,13 +610,16 @@ async def discover_ideas(
     body: DiscoverIdeasRequest, user: dict[str, str] = Depends(current_user)
 ):
     if not body.approve_budget:
-        raise HTTPException(402, "Approve the configured model budget to generate ideas")
+        raise HTTPException(
+            402, "Approve the configured model budget to generate ideas"
+        )
     profile = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/profile")
     niche_data = await call_service(ANALYST_URL, "GET", "/niches")
     query = body.niche.casefold().strip()
     selected = next(
         (
-            item for item in niche_data.get("niches", [])
+            item
+            for item in niche_data.get("niches", [])
             if query == str(item.get("id", "")).casefold()
             or query in str(item.get("name", "")).casefold()
         ),
@@ -634,7 +643,9 @@ async def discover_ideas(
         if len(chosen_gaps) >= 100:
             break
     if not chosen_gaps:
-        raise HTTPException(422, "No recurring, source-cited gaps are available for this niche")
+        raise HTTPException(
+            422, "No recurring, source-cited gaps are available for this niche"
+        )
     evidence = []
     for evidence_id in sorted(evidence_ids):
         row = cards[evidence_id.split("#", 1)[0]]
@@ -642,7 +653,9 @@ async def discover_ideas(
             {
                 "evidence_id": evidence_id,
                 "card_id": row["id"],
-                "quote": str(row.get("text") or row.get("summary") or row["name"])[:4000],
+                "quote": str(row.get("text") or row.get("summary") or row["name"])[
+                    :4000
+                ],
                 "url": row["url"],
             }
         )
@@ -657,7 +670,12 @@ async def discover_ideas(
             "profile": {
                 key: profile.get(key)
                 for key in (
-                    "skills", "hours_per_week", "weeks_available", "team_size", "compute", "goal"
+                    "skills",
+                    "hours_per_week",
+                    "weeks_available",
+                    "team_size",
+                    "compute",
+                    "goal",
                 )
                 if profile.get(key) is not None
             },
@@ -701,9 +719,7 @@ async def discover_ideas(
                 "validation_required": not complete,
                 "verdict": verdict,
                 "short_reason": (
-                    verdict.get("reason")
-                    or verdict.get("summary")
-                    or verdict_name
+                    verdict.get("reason") or verdict.get("summary") or verdict_name
                     if complete
                     else "Validation is waiting for required input or budget approval."
                 ),
@@ -712,7 +728,9 @@ async def discover_ideas(
     validated.sort(
         key=lambda item: (
             verdict_rank.get(
-                str((item.get("verdict") or {}).get("verdict", "INSUFFICIENT_EVIDENCE")),
+                str(
+                    (item.get("verdict") or {}).get("verdict", "INSUFFICIENT_EVIDENCE")
+                ),
                 3,
             ),
             -float((item.get("verdict") or {}).get("score") or 0),
@@ -945,13 +963,21 @@ async def what_if(
     proposal = await call_service(VERDICT_URL, "POST", "/whatif", json_body=evaluation)
     if body.apply:
         if not proposal:
-            raise HTTPException(409, "The verdict engine has no supported GO scenario to apply")
+            raise HTTPException(
+                409, "The verdict engine has no supported GO scenario to apply"
+            )
         if not body.change or not body.change.strip():
-            raise HTTPException(422, "A specific what-if change is required to create a version")
+            raise HTTPException(
+                422, "A specific what-if change is required to create a version"
+            )
         if not state or state.get("phase") != "CARD":
-            raise HTTPException(409, "The source validation run is not ready to create a new version")
+            raise HTTPException(
+                409, "The source validation run is not ready to create a new version"
+            )
         if proposal.get("change") != body.change:
-            raise HTTPException(409, "Apply the exact change proposed by the verdict engine")
+            raise HTTPException(
+                409, "Apply the exact change proposed by the verdict engine"
+            )
         updated = await call_service(
             ORCHESTRATOR_URL,
             "POST",
@@ -1051,3 +1077,6 @@ async def run_approvals(run_id: str, user: dict[str, str] = Depends(current_user
 @app.post("/runs/{run_id}/decline")
 async def decline(run_id: str, user: dict[str, str] = Depends(current_user)):
     return await approve(run_id, ApprovalRequest(decision=False), user)
+
+
+instrument_fastapi(app, "gateway")

@@ -3,6 +3,7 @@ from foundation import connect
 from psycopg import Error
 from fastapi.responses import Response
 from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
+from tracing import instrument_fastapi
 from scouts import collect
 
 app = FastAPI(title="Scout agents")
@@ -27,3 +28,6 @@ def ready():
 @app.get("/metrics")
 def metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
+instrument_fastapi(app, "scouts")
