@@ -179,7 +179,7 @@ async def test_duplicate_objection_requires_a_kb_product_match(monkeypatch):
 
     async def fake_service(_name, _method, path, _body):
         if path == "/search":
-            return {"evidence": []}
+            return {"evidence": [{"evidence_id": "bad", "quote": "missing URL"}]}
         return {"claims": [{"id": "objection-0", "status": "supported"}]}
 
     monkeypatch.setattr(ideation, "LLMClient", FakeClient)

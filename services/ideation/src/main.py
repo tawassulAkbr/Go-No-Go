@@ -8,7 +8,7 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ValidationError, model_validator
 from platform_stub import create_app
 from llm import LLMClient, service
 
@@ -334,14 +334,12 @@ async def discover(body: Request):
             },
         )
         for item in matches.get("evidence", []):
-            evidence_id = str(item.get("evidence_id", ""))
-            if evidence_id and evidence_id not in evidence_by_id:
-                evidence_by_id[evidence_id] = {
-                    "evidence_id": evidence_id,
-                    "card_id": str(item.get("card_id", "")),
-                    "quote": str(item.get("quote", "")),
-                    "url": str(item.get("url", "")),
-                }
+            try:
+                record = Evidence.model_validate(item)
+            except (TypeError, ValidationError):
+                continue
+            if record.evidence_id not in evidence_by_id:
+                evidence_by_id[record.evidence_id] = record.model_dump()
     evidence = list(evidence_by_id.values())
 
     # Only evidence-backed complaints and missing features enrich candidates.
