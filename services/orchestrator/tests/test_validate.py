@@ -124,6 +124,9 @@ async def test_complete_replay_and_poison(harness):
     assert poisoned["results"] == EVIDENCE
     assert clean["verdict"]["sensitivity"]["runs"] > 0
     assert len(harness.score_calls) == 8
+    events = await workflow.redis.xrange(f"run:{clean['run_id']}:events")
+    assert any(row["event"] == "critic_review" for _, row in events)
+    assert all(row["event"] != "skeptic" for _, row in events)
     cached = await workflow.resume(
         clean["run_id"], "recompute", workflow.Resume(user_id="student")
     )
