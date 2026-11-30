@@ -18,7 +18,15 @@ This command makes six hosted M5 calls per card. It writes only unchecked thin-e
 
 ```bash
 python jobs/finetune/prepare_dataset.py
+python scripts/check_leakage.py
 ```
+
+The leakage checker requires the team's adjudicated `eval/labelled/labelled.jsonl`
+and compares its IDs with `eval/labelled/ids.txt`, every `train.jsonl` idea ID,
+and the train/test IDs in `data/manifest.json`. It exits nonzero when any input
+is absent or inconsistent or a Phase 12 idea appears in model-development data.
+CI leaves this gate pending only while both the reviewed label export and the
+fine-tuning split are absent; once either appears, all required files must pass.
 
 The builder validates every annotation and exported chat record with JSON Schema, requires 300 training examples after splitting, 60 hand-checked examples from both members, thin-evidence and contradictory cases, all six dimensions and rounded score levels 0–5, and separates data by idea ID with seed 2026. It writes `data/train.jsonl`, `data/test.jsonl`, and `data/manifest.json`. Checked examples are confined to the test split. The manifest includes dimension-by-score and hard-case count tables.
 
