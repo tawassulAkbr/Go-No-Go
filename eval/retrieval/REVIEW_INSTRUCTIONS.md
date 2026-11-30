@@ -11,6 +11,8 @@ Open [`review_sheet.csv`](review_sheet.csv) in your editor or Excel. Each row is
 | `relevant_yes_no_unclear` | `Yes`, `No`, or `Unclear` | **Yes:** the candidate actually addresses the query's product, problem, or task. **No:** it does not. **Unclear:** the page gives too little evidence to decide. |
 | `assigned_reviewer` | Already filled; do not edit | Tawassul has the first 10 queries; Ayesha has the next 10. This is an assignment, not a completed review. |
 | `reviewer` | Your name | Identify who made the judgment. Split the 20 queries roughly 10 per member. |
+| `human_query` | Your own wording of the query | Use the same rewrite on all eight rows for that query. It must differ from the AI draft in `query`. |
+| `query_author` | Name of the member who wrote `human_query` | Must match one of the named reviewers for that query. Both members should author about ten queries each. |
 | `notes` | Short reason when useful | Explain an unclear result, changed site, or replacement card. |
 
 **Example:** For `open source map hosting`, OpenFreeMap is relevant **Yes** because it provides open-source map hosting. Open Logos is relevant **No** even if its website opens: it is about logos, not maps. For a dead link, mark link `No`; do not mark relevance `Yes` based only on the title. The same product can be relevant for one query and irrelevant for another.
@@ -19,7 +21,7 @@ The link status is separate from relevance. A working website does **not** mean 
 
 The AI pass found **25 likely relevant, 131 likely irrelevant and 4 unclear** rows. Seven queries have no clear positive candidate in the first eight results: personal budget tracking, Rust database migration, Ruby background jobs, email newsletter publishing, AI code review, team calendar scheduling and local-first task management. This exposes a retrieval/data-coverage problem; do not turn an unrelated result into a `Yes` just to make the baseline pass.
 
-The 20 query texts were AI-drafted. The [project rules](../../docs/rule.md) require **at least 20 human-written queries** with human-judged relevant card IDs. Each member should rewrite approximately ten query texts in their own words and make the corresponding text match in `queries.jsonl` before importing. AI suggestions are only hints; they are not human labels.
+The 20 query texts were AI-drafted. The [project rules](../../docs/rule.md) require **at least 20 human-written queries** with human-judged relevant card IDs. Each member should rewrite approximately ten query texts in `human_query` and enter their name in `query_author`. The importer copies the reviewed rewrites into `queries.jsonl`. AI suggestions are only hints; they are not human labels.
 
 When every row is resolved to `Yes` or `No` and both members are named, run:
 
