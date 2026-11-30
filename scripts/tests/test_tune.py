@@ -10,6 +10,7 @@ from scripts.tune import (
     select_best_config,
     stratified_holdout,
     threshold_candidates,
+    tune_cases,
     weight_candidates,
 )
 from services.verdict.src.engine import load_config
@@ -108,3 +109,12 @@ def test_equal_candidates_prefer_unchanged_config(tmp_path: Path):
     )
     assert chosen.thresholds == baseline.thresholds
     assert metrics["accuracy"] == 1
+
+
+def test_tuning_never_uses_holdout_cases_to_select_config(tmp_path: Path):
+    cases = read_reviewed_cases(make_cases(tmp_path, count=8), minimum=8)
+    result = tune_cases(cases, load_config())
+    assert len(result["train_idea_ids"]) + len(result["holdout_idea_ids"]) == 8
+    assert not set(result["train_idea_ids"]) & set(result["holdout_idea_ids"])
+    assert result["baseline_holdout"]["cases"] == len(result["holdout_idea_ids"])
+    assert "false_go_on_no_go" in result["proposal_holdout"]

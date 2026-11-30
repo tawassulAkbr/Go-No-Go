@@ -134,3 +134,25 @@ def select_best_config(
             -config_distance(item[0], baseline),
         ),
     )
+
+
+def tune_cases(cases: list[Case], baseline: VerdictConfig, seed: int = 2026) -> dict[str, object]:
+    train, holdout = stratified_holdout(cases, seed=seed)
+    thresholds, _ = select_best_config(train, threshold_candidates(baseline), baseline)
+    proposal, train_after = select_best_config(
+        train, [thresholds, *weight_candidates(thresholds)], baseline
+    )
+    holdout_before = evaluate_config(holdout, baseline)
+    holdout_after = evaluate_config(holdout, proposal)
+    return {
+        "seed": seed,
+        "train_idea_ids": sorted(case.evaluation.idea_id for case in train),
+        "holdout_idea_ids": sorted(case.evaluation.idea_id for case in holdout),
+        "baseline_version": baseline.version,
+        "baseline_train": evaluate_config(train, baseline),
+        "proposal_train": train_after,
+        "baseline_holdout": holdout_before,
+        "proposal_holdout": holdout_after,
+        "holdout_regressed": holdout_after["objective"] < holdout_before["objective"],
+        "proposal": proposal.model_dump(mode="json"),
+    }
