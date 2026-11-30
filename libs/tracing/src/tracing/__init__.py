@@ -23,7 +23,10 @@ _parent_step: contextvars.ContextVar[int | None] = contextvars.ContextVar(
 _pending: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=2048)
 _worker_lock = threading.Lock()
 _worker: threading.Thread | None = None
-_REDACT = re.compile(r"password|secret|token|authorization|api.?key|credential", re.I)
+_REDACT = re.compile(
+    r"password|secret|token|authorization|api.?key|credential|email|user_id|idea|description",
+    re.I,
+)
 
 
 def _safe(value: Any, key: str = "", depth: int = 0) -> Any:
