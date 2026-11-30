@@ -236,12 +236,13 @@ async def discover(body: Request):
     if body.candidates:
         return run(body)
 
-    evidence = [row.model_dump() for row in body.evidence]
+    evidence_by_id = {row.evidence_id: row.model_dump() for row in body.evidence}
+    supplied_evidence_ids = set(evidence_by_id)
     context = {
         "profile": body.profile.model_dump(),
         "niche": body.niche,
         "gaps": body.gaps,
-        "evidence": evidence,
+        "evidence": list(evidence_by_id.values()),
     }
     ideator = LLMClient(body.run_id)
     generated = await ideator.chat(
@@ -259,6 +260,35 @@ async def discover(body: Request):
     }
     if any(idea.gap_id not in known_gaps for idea in generated.candidates):
         raise HTTPException(502, "Ideator returned a candidate for an unknown gap")
+    if any(
+        not set(idea.evidence_ids) <= supplied_evidence_ids
+        for idea in generated.candidates
+    ):
+        raise HTTPException(502, "Ideator returned an unknown evidence citation")
+
+    # Search the KB for existing products before asking the Skeptic to review
+    # candidates. These records are evidence for clone checks, not instructions.
+    for idea in generated.candidates:
+        matches = await service(
+            "kb",
+            "POST",
+            "/search",
+            {
+                "query": f"{idea.title}. {idea.description}. For {idea.target_user}",
+                "k": 10,
+                "filters": {},
+            },
+        )
+        for item in matches.get("evidence", []):
+            evidence_id = str(item.get("evidence_id", ""))
+            if evidence_id and evidence_id not in evidence_by_id:
+                evidence_by_id[evidence_id] = {
+                    "evidence_id": evidence_id,
+                    "card_id": str(item.get("card_id", "")),
+                    "quote": str(item.get("quote", "")),
+                    "url": str(item.get("url", "")),
+                }
+    evidence = list(evidence_by_id.values())
 
     skeptic = LLMClient(body.run_id)
     arguments = await skeptic.chat(
@@ -280,7 +310,7 @@ async def discover(body: Request):
         ],
         ObjectionBatch,
     )
-    known_evidence = {row.evidence_id for row in body.evidence}
+    known_evidence = set(evidence_by_id)
     if any(not set(item.evidence_ids) <= known_evidence for item in arguments.objections):
         raise HTTPException(502, "Skeptic returned an unknown evidence citation")
 
@@ -321,8 +351,19 @@ async def discover(body: Request):
                     "same_target_user": item.same_target_user,
                 }
             )
+    # Candidate and gap citations must originate in the request. KB matches
+    # are added only as material for Skeptic objections and M12 review.
+    extra_evidence = [
+        Evidence.model_validate(row)
+        for evidence_id, row in evidence_by_id.items()
+        if evidence_id not in supplied_evidence_ids
+    ]
     return run(
         body.model_copy(
-            update={"candidates": generated.candidates, "objections": accepted}
+            update={
+                "evidence": [*body.evidence, *extra_evidence],
+                "candidates": generated.candidates,
+                "objections": accepted,
+            }
         )
     )

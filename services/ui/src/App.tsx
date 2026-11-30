@@ -10,7 +10,7 @@ type Idea = { id: string; name: string; category: string; description: string; v
 type Profile = { skills: string; hours: string; weeks: string; team: string; compute: string; goal: string; interests: string }
 type Approval = { runId: string; cost: number; reason: string; validate?: boolean }
 type RunResponse = { run_id: string; state: string; question?: string; approval_id?: string; estimated_usd?: number; results?: MarketCard[]; verdict?: Record<string, unknown>; idea?: string; idea_id?: string; version?: number }
-type GeneratedCandidate = { id: string; title: string; description: string; target_user: string; gap_id: string; evidence_ids: string[]; estimated_hours: number; skills: string[]; short_reason: string; validation_required: boolean }
+type GeneratedCandidate = { id: string; title: string; description: string; target_user: string; gap_id: string; evidence_ids: string[]; estimated_hours: number; skills: string[]; short_reason: string; validation_required: boolean; idea_id?: string; validation_run_id?: string; verdict?: { verdict: string; score?: number | null; confidence?: number } | null }
 type JsonRecord = Record<string, unknown>
 
 function asRecord(value: unknown): JsonRecord { return value && typeof value === 'object' && !Array.isArray(value) ? value as JsonRecord : {} }
