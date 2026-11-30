@@ -61,3 +61,7 @@ Create `eval-labels` with the reviewed `labelled.jsonl` key and `eval-baseline` 
 ## 15. Inspect a nightly result
 
 Record the timer build number, selected last-green SHA, evaluator output, and baseline comparison. A missing or empty ConfigMap input is an intentional failure.
+
+## 16. Capture resource samples
+
+Run `scripts/measure_resources.ps1` while the described workload is active. Keep raw samples and calculate typical and peak values from observations rather than copying manifest requests.
