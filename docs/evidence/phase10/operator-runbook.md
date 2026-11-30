@@ -5,3 +5,7 @@ This operator checklist supplements the [evidence ledger](README.md). It describ
 ## 1. Prepare the lab
 
 Confirm Docker Desktop, k3d, kubectl, and the project prerequisites are ready before starting Jenkins. Keep this guide beside the Phase 10 evidence ledger.
+
+## 2. Verify the active cluster
+
+Run `kubectl config current-context` and proceed only when it prints `k3d-idea-validator`. Record the context with each deployment or policy observation.
