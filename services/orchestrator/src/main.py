@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import re
+from datetime import datetime, timezone
 from enum import StrEnum
 from tenacity import (
     AsyncRetrying,
@@ -97,7 +98,7 @@ async def persist(s):
         S.WAIT_USER: "needs_answer",
         S.WAIT_APPROVAL: "needs_approval",
         S.CARD: "done",
-        S.STOPPED: "declined",
+        S.STOPPED: s.get("state", "declined"),
     }.get(s["phase"], "running")
     await service(
         "profile",
@@ -208,7 +209,8 @@ async def group_score(s, g):
                 abstain(
                     d,
                     "Scoring service unavailable; no validated evidence-backed score"
-                    if scoring_unavailable else "No validated evidence-backed score",
+                    if scoring_unavailable
+                    else "No validated evidence-backed score",
                 )
                 for d in DIMENSIONS[g]
             ],
@@ -290,6 +292,28 @@ async def advance(s):
         p = s["phase"]
         if s["budget"]["steps"] >= LIMITS["steps_per_run"] * s["allowance"]:
             await wait_approval(s)
+            break
+        daily_key = (
+            f"budget-day:steps_per_day:{datetime.now(timezone.utc).date().isoformat()}"
+        )
+        reserved = await redis.eval(
+            "local n=tonumber(redis.call('GET',KEYS[1]) or '0'); "
+            "if n+1>tonumber(ARGV[1]) then return 0 end; "
+            "redis.call('INCR',KEYS[1]); redis.call('EXPIRE',KEYS[1],172800); return 1",
+            1,
+            daily_key,
+            LIMITS.get("steps_per_day", LIMITS["steps_per_run"] * 25),
+        )
+        if not reserved:
+            await event(
+                s,
+                "stopped_at_budget",
+                {"scope": "daily", "limit": LIMITS.get("steps_per_day")},
+            )
+            s["phase"] = S.STOPPED
+            s["stop_reason"] = "daily_step_budget_exceeded"
+            s["state"] = "budget_exceeded"
+            await persist(s)
             break
         s["budget"]["steps"] += 1
         s.setdefault("input_hashes", {})[p] = fingerprint(
@@ -531,13 +555,17 @@ def recompute_group(answer: str) -> tuple[str, float | None]:
     )
     if dimension:
         group = next(
-            name for name, outputs in DIMENSIONS.items() if dimension.group(1) in outputs
+            name
+            for name, outputs in DIMENSIONS.items()
+            if dimension.group(1) in outputs
         )
         return group, None
     effort = re.fullmatch(r"Reduce estimated effort by ([0-9]+) hours", answer.strip())
     if effort:
         return "feasibility", float(effort.group(1))
-    raise HTTPException(422, "Only an exact verdict-engine what-if proposal can be applied")
+    raise HTTPException(
+        422, "Only an exact verdict-engine what-if proposal can be applied"
+    )
 
 
 @app.post("/runs/{rid}/{action}")
