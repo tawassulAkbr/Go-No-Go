@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import argparse
 import json
+import sys
 from pathlib import Path
 
 
@@ -100,3 +102,37 @@ def check_manifest(path: Path, labelled_ids: set[str], train_ids: set[str]) -> N
         raise ValueError("fine-tuning manifest leaks ideas between train and test")
     if labelled_ids & (set(listed_train) | set(listed_test)):
         raise ValueError("Phase 12 ideas must be excluded from all model-development splits")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ids", type=Path, default=Path("eval/labelled/ids.txt"))
+    parser.add_argument("--labels", type=Path, default=Path("eval/labelled/labelled.jsonl"))
+    parser.add_argument("--train", type=Path, default=Path("jobs/finetune/data/train.jsonl"))
+    parser.add_argument("--manifest", type=Path, default=Path("jobs/finetune/data/manifest.json"))
+    args = parser.parse_args()
+    try:
+        reserved = read_reserved_ids(args.ids)
+        labelled = read_labelled_ids(args.labels, reserved)
+        train_ids, train_rows = read_training_ids(args.train)
+        check_leakage(labelled, train_ids)
+        check_manifest(args.manifest, labelled, train_ids)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"leakage check failed: {exc}", file=sys.stderr)
+        return 1
+    print(
+        json.dumps(
+            {
+                "status": "pass",
+                "labelled_ideas": len(labelled),
+                "training_ideas": len(train_ids),
+                "training_rows": train_rows,
+            },
+            sort_keys=True,
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
