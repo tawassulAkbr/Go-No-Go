@@ -1,0 +1,13 @@
+FROM jenkins/jenkins:lts-jdk17
+
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl docker.io git python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSLo /usr/local/bin/kubectl \
+      https://dl.k8s.io/release/v1.30.0/bin/linux/amd64/kubectl \
+    && chmod 0755 /usr/local/bin/kubectl
+
+ENV DOCKER_HOST=unix:///var/run/docker.sock
+USER root
