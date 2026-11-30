@@ -37,3 +37,7 @@ The two-minute SCM poll handles source changes. A timer-triggered build is reser
 ## 9. Choose a reachable smoke URL
 
 Set `SMOKE_BASE_URL` to an address reachable from inside the Jenkins container. `localhost` refers to Jenkins itself; use the documented host alias or the lab ingress address.
+
+## 10. Read build tags consistently
+
+The pipeline tags images with the checked-out seven-character commit SHA. Record that SHA with the build number so the deployed image can be traced to source.
