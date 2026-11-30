@@ -21,6 +21,7 @@ class TraceRecord(BaseModel):
     step_id: NonNegativeInt = 0
     parent_step: NonNegativeInt | None = None
     agent: str = Field(min_length=1, max_length=80)
+    step: str | None = Field(default=None, max_length=128)
     kind: Literal["tool_call", "llm_call", "decision"] = "decision"
     tool: str | None = Field(default=None, max_length=128)
     input: Any = None
