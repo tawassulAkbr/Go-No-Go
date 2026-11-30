@@ -49,4 +49,50 @@
 <p>In the observed local run M7 exposed eight niches but returned zero source-cited gaps. This prevented a ranked Discover demonstration even though search returned cards.</p>
 <p class="source">Source map: <code>README.md</code> (module map), <code>docker-compose.yml</code>, <code>docs/decisions/phase7-validation.md</code>, and the 30 November local run.</p>
 </section>
+<section><div class="folio">CS4032 &middot; PROJECT REPORT &nbsp; / &nbsp; 3</div>
+<h2>Verdict design</h2>
+<p>The engine checks four gates in order and stops at the first failure. Fewer than three independent sources or fewer than two platforms yields INSUFFICIENT EVIDENCE. Estimated effort above the student's available hours, a named legal or safety blocker, or a named duplicate with differentiation below 3 (or abstained) yields NO-GO.</p>
+<p>Each versioned rubric defines anchors from 0 to 5. For example, competition 2 describes existing competitors and a weakly defended segment. A 3 requires evidence of an underserved reachable segment. An accepted objection deducts 0.5 from that dimension, capped at 1.0 total, and 0.1 from confidence per objection.</p>
+<table>
+<caption>Configured weights (%) in version w2</caption>
+<tr>
+<th>Goal</th>
+<th>Demand</th>
+<th>Comp.</th>
+<th>Diff.</th>
+<th>Feas.</th>
+<th>Risk</th>
+<th>Learn.</th>
+</tr>
+<tr>
+<td>Startup</td>
+<td>25</td>
+<td>20</td>
+<td>20</td>
+<td>15</td>
+<td>15</td>
+<td>5</td>
+</tr>
+<tr>
+<td>Portfolio</td>
+<td>15</td>
+<td>15</td>
+<td>15</td>
+<td>25</td>
+<td>10</td>
+<td>20</td>
+</tr>
+<tr>
+<td>Course project</td>
+<td>10</td>
+<td>10</td>
+<td>15</td>
+<td>35</td>
+<td>10</td>
+<td>20</td>
+</tr>
+</table>
+<p>Overall confidence = 0.7 &times; mean dimension confidence + 0.3 &times; min(1, independent sources / 5). Two abstentions or confidence below 0.5 yield INSUFFICIENT EVIDENCE. With one abstention the score redistributes its weight. Overall score = 20 &times; the weighted mean of active scores. GO requires at least 70 and a floor of 1.5 on each active dimension except Learning. Remaining scores at or above 50 yield PIVOT. Lower scores yield NO-GO.</p>
+<p class="source">Implementation: <code>services/verdict/src/engine.py</code>, <code>k8s/base/config/verdict.yaml</code>, <code>rubrics/competition@v1.yaml</code> and <code>docs/decisions/001-verdict-rules.md</code>.</p>
+</section>
 </body></html>
