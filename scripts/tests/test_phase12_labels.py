@@ -8,6 +8,7 @@ from scripts.phase12_labels import (
     cohen_kappa,
     read_candidate_cases,
     read_member_labels,
+    read_resolutions,
     read_reserved_ids,
     write_label_template,
     write_disagreement_template,
@@ -131,3 +132,25 @@ def test_disagreement_sheet_only_lists_conflicts(tmp_path: Path):
             "resolved_by": "",
         }
     ]
+
+
+def test_resolutions_require_both_members_and_all_conflicts(tmp_path: Path):
+    first = {"a": {"profile_id": "p", "verdict": "GO"}}
+    second = {"a": {"profile_id": "p", "verdict": "NO-GO"}}
+    with pytest.raises(ValueError, match="required"):
+        read_resolutions(None, first, second)
+    path = tmp_path / "resolution.csv"
+    path.write_text("idea_id,profile_id,verdict,rationale,resolved_by\n")
+    with pytest.raises(ValueError, match="unresolved"):
+        read_resolutions(path, first, second)
+    path.write_text(
+        "idea_id,profile_id,verdict,rationale,resolved_by\n"
+        "a,p,PIVOT,Joint evidence review,m1\n"
+    )
+    with pytest.raises(ValueError, match=r"m1\+m2"):
+        read_resolutions(path, first, second)
+    path.write_text(
+        "idea_id,profile_id,verdict,rationale,resolved_by\n"
+        "a,p,PIVOT,Joint evidence review,m1+m2\n"
+    )
+    assert read_resolutions(path, first, second)["a"]["verdict"] == "PIVOT"

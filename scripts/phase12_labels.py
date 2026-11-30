@@ -154,3 +154,42 @@ def write_disagreement_template(
                 }
             )
     return len(disagreements)
+
+
+def read_resolutions(
+    path: Path | None,
+    first: dict[str, dict[str, str]],
+    second: dict[str, dict[str, str]],
+) -> dict[str, dict[str, str]]:
+    disagreements = {
+        idea_id
+        for idea_id in first
+        if first[idea_id]["verdict"] != second[idea_id]["verdict"]
+    }
+    if not disagreements and path is None:
+        return {}
+    if path is None or not path.is_file():
+        raise ValueError("joint resolution sheet is required for disagreements")
+    with path.open(newline="", encoding="utf-8-sig") as source:
+        reader = csv.DictReader(source)
+        if tuple(reader.fieldnames or ()) != RESOLUTION_COLUMNS:
+            raise ValueError(f"resolution sheet needs columns {RESOLUTION_COLUMNS}")
+        rows: dict[str, dict[str, str]] = {}
+        for line, row in enumerate(reader, 2):
+            if None in row or any(value is None for value in row.values()):
+                raise ValueError(f"{path}:{line}: malformed CSV row")
+            idea_id = row["idea_id"].strip()
+            if idea_id in rows or idea_id not in disagreements:
+                raise ValueError(f"{path}:{line}: duplicate or unexpected idea ID")
+            if row["profile_id"].strip() != first[idea_id]["profile_id"]:
+                raise ValueError(f"{path}:{line}: wrong profile")
+            if (
+                row["verdict"].strip() not in VERDICTS
+                or not row["rationale"].strip()
+                or row["resolved_by"].strip() != "m1+m2"
+            ):
+                raise ValueError(f"{path}:{line}: joint verdict, rationale and m1+m2 are required")
+            rows[idea_id] = {key: value.strip() for key, value in row.items()}
+    if set(rows) != disagreements:
+        raise ValueError(f"unresolved disagreements: {sorted(disagreements - set(rows))}")
+    return rows
