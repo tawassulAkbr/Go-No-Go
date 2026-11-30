@@ -28,6 +28,8 @@ def read_sheet(path: Path):
                         "your_name": values[3] or "",
                         "card_id": values[5],
                         "link_works": None,
+                        "human_query": "",
+                        "query_author": "",
                     }
         finally:
             workbook.close()
@@ -47,6 +49,8 @@ def read_sheet(path: Path):
                 "your_name": row.get("reviewer") or row.get("your_name") or "",
                 "card_id": row.get("candidate_card_id") or row.get("card_id") or "",
                 "link_works": row.get("link_works_yes_no_unclear"),
+                "human_query": row.get("human_query") or "",
+                "query_author": row.get("query_author") or "",
             }
 
 
@@ -110,6 +114,12 @@ def import_rows(
         )
         if not reviewers:
             raise ValueError(f"Missing reviewer for: {query}")
+        rewrites = {row["human_query"].strip() for row in rows}
+        authors = {row["query_author"].strip() for row in rows}
+        if len(rewrites) != 1 or "" in rewrites or query in rewrites:
+            raise ValueError(f"Missing or inconsistent human query rewrite for: {query}")
+        if len(authors) != 1 or "" in authors or not authors <= set(reviewers):
+            raise ValueError(f"Missing or inconsistent query author for: {query}")
         relevant = sorted(
             {
                 row["card_id"]
@@ -121,10 +131,11 @@ def import_rows(
             raise ValueError(f"No relevant card selected for: {query}")
         output.append(
             {
-                "query": query,
+                "query": rewrites.pop(),
                 "relevant_card_ids": relevant,
                 "review_status": "verified",
                 "reviewers": reviewers,
+                "query_author": authors.pop(),
             }
         )
 
