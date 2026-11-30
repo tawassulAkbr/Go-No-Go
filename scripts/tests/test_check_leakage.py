@@ -1,10 +1,12 @@
 import json
+import sys
 
 import pytest
 
 from scripts.check_leakage import (
     check_leakage,
     check_manifest,
+    main,
     read_labelled_ids,
     read_reserved_ids,
     read_training_ids,
@@ -73,3 +75,19 @@ def test_manifest_must_match_train_file_and_exclude_verdict_ideas(tmp_path):
     path.write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="excluded"):
         check_manifest(path, {"heldout-1"}, {"train-1"})
+
+
+def test_cli_reports_checked_counts(tmp_path, monkeypatch, capsys):
+    ids = tmp_path / "ids.txt"
+    ids.write_text("heldout-1\n")
+    labels = tmp_path / "labelled.jsonl"
+    labels.write_text(json.dumps({"evaluation": {"idea_id": "heldout-1"}, "expected_verdict": "GO"}) + "\n")
+    train = tmp_path / "train.jsonl"
+    train.write_text(json.dumps({"idea_id": "train-1"}) + "\n")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"split_by": "idea_id", "train_idea_ids": ["train-1"], "test_idea_ids": []}))
+    monkeypatch.setattr(sys, "argv", ["check_leakage", "--ids", str(ids), "--labels", str(labels), "--train", str(train), "--manifest", str(manifest)])
+    assert main() == 0
+    assert json.loads(capsys.readouterr().out)["training_rows"] == 1
+    train.write_text(json.dumps({"idea_id": "heldout-1"}) + "\n")
+    assert main() == 1
