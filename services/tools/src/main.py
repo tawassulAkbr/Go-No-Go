@@ -16,6 +16,7 @@ from redis.exceptions import RedisError
 from prometheus_client import Counter
 from pydantic import BaseModel, Field, model_validator
 from redis import Redis
+from tracing import instrument_fastapi
 
 from .connectors import CONNECTORS, Params, Request
 from .sanitize import clean, wrapped
@@ -497,3 +498,6 @@ def llm_ready():
 @app.get("/metrics")
 def metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
+instrument_fastapi(app, "tools")

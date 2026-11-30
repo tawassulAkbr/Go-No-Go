@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from llm import LLMClient, upstream_errors
 from llm.scoring import DIMENSIONS, SCHEMAS
-from tracing import trace_step
+from tracing import instrument_fastapi, trace_step
 
 app = FastAPI(title="M10 scoring model")
 fallbacks = Counter(
@@ -267,3 +267,4 @@ async def metrics():
 
 
 upstream_errors(app)
+instrument_fastapi(app, "scorer")
