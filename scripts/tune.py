@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import random
+from collections import defaultdict
 from pathlib import Path
 
 from jobs.evaluation.runner import Case, read_cases
@@ -20,3 +22,25 @@ def read_reviewed_cases(path: Path, minimum: int = 30) -> list[Case]:
     if missing:
         raise ValueError(f"reviewed cases need all four verdicts; missing {sorted(missing)}")
     return cases
+
+
+def stratified_holdout(
+    cases: list[Case], fraction: float = 0.3, seed: int = 2026
+) -> tuple[list[Case], list[Case]]:
+    if not 0 < fraction < 1:
+        raise ValueError("holdout fraction must be between zero and one")
+    by_label: dict[str, list[Case]] = defaultdict(list)
+    for case in cases:
+        by_label[case.expected_verdict].append(case)
+    if any(len(group) < 2 for group in by_label.values()):
+        raise ValueError("each verdict class needs at least two cases for a holdout")
+    rng = random.Random(seed)
+    train: list[Case] = []
+    holdout: list[Case] = []
+    for label in sorted(by_label):
+        group = sorted(by_label[label], key=lambda case: case.case_id)
+        rng.shuffle(group)
+        size = min(len(group) - 1, max(1, round(len(group) * fraction)))
+        holdout.extend(group[:size])
+        train.extend(group[size:])
+    return train, holdout
