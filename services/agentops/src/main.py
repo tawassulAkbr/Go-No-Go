@@ -111,6 +111,8 @@ pre{{white-space:pre-wrap;overflow-wrap:anywhere}}small{{color:#526359}}
 <section><h2>Fallbacks</h2><pre>{data["fallbacks"]}</pre></section>
 <section><h2>Approvals</h2><pre>{data["approvals"]}</pre></section>
 <section><h2>Blocked injections</h2><pre>{data["blocked_injections"]}</pre></section></div>
+<h2>Budget controls</h2><p>Runs stopped at budget: {data["stopped_at_budget"]} · Runs that asked the user: {data["asked_user"]}</p>
+<details><summary>Spend against per-run caps</summary><pre>{escape(json.dumps(data["spend_vs_cap"], indent=2, sort_keys=True))}</pre></details>
 <section><h2>Latest ingestion drift</h2><pre>{escape(json.dumps(data["latest_drift"], indent=2, sort_keys=True) if data["latest_drift"] else "No ingestion report yet")}</pre></section>
 <p><small>Raw payload: <a href="/dashboard/data">/dashboard/data</a>.</small></p>
 <details><summary>Current metrics payload</summary><pre>{rendered}</pre></details>
