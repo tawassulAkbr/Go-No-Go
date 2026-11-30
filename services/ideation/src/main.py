@@ -211,7 +211,8 @@ def run(body: Request) -> dict[str, Any]:
             infeasible = idea.estimated_hours > capacity(body.profile) and any(
                 item.get("kind") == "infeasible" for item in accepted
             )
-            defeated = duplicate or infeasible
+            legal_blocker = any(item.get("kind") == "legal" for item in accepted)
+            defeated = duplicate or infeasible or legal_blocker
             debate.append(
                 {
                     "idea_id": idea.id,
