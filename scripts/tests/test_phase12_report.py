@@ -1,11 +1,13 @@
 import json
 import hashlib
+import sys
 from pathlib import Path
 
 import pytest
 
 from scripts.phase12_report import (
     apply_reviewed_config,
+    main,
     plot_confusion,
     read_proposal,
     read_team_approval,
@@ -41,6 +43,11 @@ def test_proposal_reader_rejects_overlap_and_incomplete_metrics(tmp_path):
     value["proposal_holdout"].pop("confusion_matrix")
     path.write_text(json.dumps(value))
     with pytest.raises(ValueError, match="incomplete"):
+        read_proposal(path)
+    value = proposal()
+    value["proposal_holdout"]["false_go_on_no_go"] = 1
+    path.write_text(json.dumps(value))
+    with pytest.raises(ValueError, match="disagree with confusion matrix"):
         read_proposal(path)
 
 
@@ -103,3 +110,20 @@ def test_weight_change_needs_written_reason(tmp_path):
     report["proposal"]["weights"]["startup"]["competition"] -= 5
     with pytest.raises(ValueError, match="documented rationale"):
         apply_reviewed_config(report, {"weight_rationale": None}, config, "w3")
+
+
+def test_report_cli_renders_and_refuses_unapproved_config_change(tmp_path, monkeypatch):
+    source = tmp_path / "proposal.json"
+    source.write_text(json.dumps(proposal()))
+    output = tmp_path / "report"
+    monkeypatch.setattr(sys, "argv", ["phase12_report", "render", "--proposal", str(source), "--output-dir", str(output)])
+    assert main() == 0
+    assert (output / "before.json").is_file()
+    assert (output / "after.json").is_file()
+    assert (output / "confusion.png").is_file()
+    assert main() == 1
+    config = tmp_path / "verdict.yaml"
+    config.write_text(Path("k8s/base/config/verdict.yaml").read_text())
+    monkeypatch.setattr(sys, "argv", ["phase12_report", "apply", "--proposal", str(source), "--config", str(config), "--new-version", "w3"])
+    assert main() == 1
+    assert load_config(config).version == "w2"
