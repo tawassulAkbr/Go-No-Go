@@ -41,3 +41,7 @@ Set `SMOKE_BASE_URL` to an address reachable from inside the Jenkins container. 
 ## 10. Read build tags consistently
 
 The pipeline tags images with the checked-out seven-character commit SHA. Record that SHA with the build number so the deployed image can be traced to source.
+
+## 11. Wait for rollout completion
+
+A successful `kubectl apply` is not sufficient evidence. Capture the deployment and stateful-set rollout results before judging the deploy stage.
