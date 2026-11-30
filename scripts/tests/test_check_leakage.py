@@ -2,7 +2,12 @@ import json
 
 import pytest
 
-from scripts.check_leakage import read_labelled_ids, read_reserved_ids, read_training_ids
+from scripts.check_leakage import (
+    check_leakage,
+    read_labelled_ids,
+    read_reserved_ids,
+    read_training_ids,
+)
 
 
 def test_reserved_ids_fail_closed_when_missing_empty_or_duplicated(tmp_path):
@@ -44,3 +49,9 @@ def test_training_rows_require_idea_ids_but_allow_multiple_dimensions(tmp_path):
         + json.dumps({"idea_id": "train-1", "dimension": "learning"}) + "\n"
     )
     assert read_training_ids(path) == ({"train-1"}, 2)
+
+
+def test_leakage_guard_rejects_training_on_human_verdict_ideas():
+    check_leakage({"heldout-1"}, {"train-1"})
+    with pytest.raises(ValueError, match="Phase 12 leakage"):
+        check_leakage({"heldout-1"}, {"train-1", "heldout-1"})

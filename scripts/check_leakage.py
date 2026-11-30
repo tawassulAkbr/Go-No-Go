@@ -71,3 +71,12 @@ def read_training_ids(path: Path) -> tuple[set[str], int]:
     if not count:
         raise ValueError("fine-tuning train file is empty")
     return ids, count
+
+
+def check_leakage(labelled_ids: set[str], train_ids: set[str]) -> None:
+    overlap = labelled_ids & train_ids
+    if overlap:
+        raise ValueError(
+            f"Phase 12 leakage: {len(overlap)} labelled ideas in train: "
+            f"{sorted(overlap)[:10]}"
+        )
