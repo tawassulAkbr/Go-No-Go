@@ -193,3 +193,59 @@ def read_resolutions(
     if set(rows) != disagreements:
         raise ValueError(f"unresolved disagreements: {sorted(disagreements - set(rows))}")
     return rows
+
+
+def write_adjudicated_cases(
+    cases: list[Candidate],
+    first: dict[str, dict[str, str]],
+    second: dict[str, dict[str, str]],
+    resolutions: dict[str, dict[str, str]],
+    destination: Path,
+    provenance_path: Path,
+) -> dict[str, object]:
+    if set(first) != set(second) or set(first) != {
+        case.evaluation.idea_id for case in cases
+    }:
+        raise ValueError("both member sheets must cover every candidate")
+    expected_conflicts = {
+        idea_id for idea_id in first if first[idea_id]["verdict"] != second[idea_id]["verdict"]
+    }
+    if set(resolutions) != expected_conflicts:
+        raise ValueError("every disagreement needs a joint resolution")
+    records = []
+    provenance = []
+    for case in cases:
+        idea_id = case.evaluation.idea_id
+        final = resolutions.get(idea_id, first[idea_id])
+        records.append(
+            {
+                "case_id": case.case_id,
+                "evaluation": case.evaluation.model_dump(mode="json"),
+                "expected_verdict": final["verdict"],
+                "required_tools": ["verdict"],
+                "budget_used": {"pages": 0, "tokens": 0, "cost_micro": 0, "steps": 0},
+            }
+        )
+        provenance.append(
+            {
+                "idea_id": idea_id,
+                "profile_id": case.evaluation.profile.user_id,
+                "member_1": first[idea_id],
+                "member_2": second[idea_id],
+                "resolution": resolutions.get(idea_id),
+            }
+        )
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    provenance_path.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(
+        "".join(json.dumps(row, sort_keys=True) + "\n" for row in records),
+        encoding="utf-8",
+    )
+    provenance_path.write_text(
+        json.dumps(provenance, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    return {
+        "cases": len(cases),
+        "disagreements": len(expected_conflicts),
+        "cohen_kappa": cohen_kappa(first, second),
+    }
