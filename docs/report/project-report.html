@@ -214,4 +214,28 @@
 <p>Dashes indicate no measured comparison. No checked dataset, release checksum or trained artifact is present on this revision. The live scorer encountered HTTP 502 with an empty Ollama model list. This is a serving failure. It supplies no paired example of tuning helping or hurting. To complete the required failure analysis, record one checked case where tuned error equals or exceeds base error, including both predictions, reference rating, rubric anchor and evidence IDs.</p>
 <p class="source">Settings and data rules: <code>jobs/finetune/settings.json</code> and <code>jobs/finetune/README.md</code>. Comparison: <code>jobs/evaluation/compare_models.py</code>. Local API cost excludes hardware and electricity.</p>
 </section>
+<section><div class="folio">CS4032 &middot; PROJECT REPORT &nbsp; / &nbsp; 7</div>
+<h2>AgenticOps results</h2>
+<p>M13 links run events through a run ID. Trace records and recorded model/tool responses support replay with the original workflow command. The replay implementation rejects missing traces. An operator can examine where validation stopped and reproduce recorded calls without relying on a changing provider response.</p>
+<table>
+<tr>
+<th>Observation</th>
+<th>Interpretation</th>
+</tr>
+<tr>
+<td>32 focused tests passed on 1 December across the verdict-engine, behavior-fixture and drift test files.</td>
+<td>The checked paths include the worked verdict, malformed scorer JSON, tool timeout and Prometheus metric parsing. Test cases exercise controlled inputs.</td>
+</tr>
+<tr>
+<td>The committed fixture baseline records 1.0 accuracy on one scripted empty-source case.</td>
+<td>This case exercises an expected abstention. It provides no estimate of deployed accuracy or drift.</td>
+</tr>
+<tr>
+<td>A local Validate run reached CARD and stored one version. What-if was unavailable after the scorers abstained.</td>
+<td>The team observed a retrievable outcome under degraded inference. End-to-end evidence-backed scoring and version-two recomputation remain open.</td>
+</tr>
+</table>
+<p>Registry versions and budget controls give the team a way to identify changes across runs. A nightly production trend needs successive runs on the same reviewed cases, deployment SHAs, timestamps, baseline metrics and observed changes. The report revision has no such series from Jenkins.</p>
+<p class="source">Run the report check from the project root: <code>python -m pytest --import-mode=importlib -q services/verdict/tests/test_engine.py services/agentops/tests/test_drift.py jobs/evaluation/test_behaviors.py</code>. Fixture: <code>eval/fixtures/baseline.json</code>. Replay: <code>docs/decisions/004-agentops-replay-boundary.md</code>.</p>
+</section>
 </body></html>
