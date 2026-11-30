@@ -46,18 +46,53 @@ redis.call('EXPIRE',KEYS[1],60)
 return 1
 """
 RESERVE = """
-local used=tonumber(redis.call('GET',KEYS[1]) or '0')
-if used+tonumber(ARGV[1])>tonumber(ARGV[2]) then return 0 end
-redis.call('INCRBY',KEYS[1],ARGV[1])
+local run_used=tonumber(redis.call('GET',KEYS[1]) or '0')
+local day_used=tonumber(redis.call('GET',KEYS[2]) or '0')
+if run_used+tonumber(ARGV[2])>tonumber(ARGV[1]) or day_used+tonumber(ARGV[2])>tonumber(ARGV[3]) then return 0 end
+redis.call('INCRBY',KEYS[1],ARGV[2])
+redis.call('INCRBY',KEYS[2],ARGV[2])
 redis.call('EXPIRE',KEYS[1],86400)
+redis.call('EXPIRE',KEYS[2],172800)
 return 1
 """
 
 
-def reserve(key, amount, limit):
+def daily_budget_key(key):
+    group = key.split(":", 1)[0]
+    budget_name = {
+        "pages": "pages_per_day",
+        "llm-budget": "llm_tokens_per_day",
+        "cost-micro": "cost_micro_per_day",
+    }.get(group)
+    if budget_name is None:
+        raise ValueError("unknown budget group")
+    day = datetime.now(timezone.utc).date().isoformat()
+    return f"budget-day:{budget_name}:{day}"
+
+
+def reserve(key, amount, limit, daily_limit=None):
     multiplier = int(storage.get("budget-allowance:" + key.split(":", 1)[1]) or 1)
-    if not storage.eval(RESERVE, 1, key, amount, limit * multiplier):
-        raise HTTPException(402, "Run budget exceeded")
+    daily_key = daily_budget_key(key)
+    if daily_limit is None:
+        daily_limit = limits.get(
+            {
+                "pages": "pages_per_day",
+                "llm-budget": "llm_tokens_per_day",
+                "cost-micro": "cost_micro_per_day",
+            }[key.split(":", 1)[0]],
+            limit * 10,
+        )
+    accepted = storage.eval(
+        RESERVE, 2, key, daily_key, limit * multiplier, amount, daily_limit
+    )
+    if not accepted:
+        raise HTTPException(402, "Run or daily budget exceeded")
+    return daily_key
+
+
+def adjust_reservation(key, daily_key, amount):
+    storage.incrby(key, amount)
+    storage.incrby(daily_key, amount)
 
 
 def domain(url):
@@ -392,11 +427,13 @@ def llm(body: LLM):
         key = "llm-budget:" + body.run_id
         cost_key = "cost-micro:" + body.run_id
         ceiling = ceil((upper - body.max_tokens) * rate_in + body.max_tokens * rate_out)
-        reserve(key, upper, limits["llm_tokens_per_run"])
+        tokens_day_key = reserve(key, upper, limits["llm_tokens_per_run"])
         try:
-            reserve(cost_key, ceiling, limits.get("cost_micro_per_run", 100000))
+            cost_day_key = reserve(
+                cost_key, ceiling, limits.get("cost_micro_per_run", 100000)
+            )
         except HTTPException:
-            storage.incrby(key, -upper)
+            adjust_reservation(key, tokens_day_key, -upper)
             raise
         try:
             status, raw, cut, _ = read_remote(req, limits["max_bytes"])
@@ -404,17 +441,17 @@ def llm(body: LLM):
                 raise ValueError("Hosted model unavailable")
             model, content, usage = _provider_result(name, raw)
         except (HTTPException, ValueError, KeyError, IndexError, TypeError):
-            storage.incrby(key, -upper)
-            storage.incrby(cost_key, -ceiling)
+            adjust_reservation(key, tokens_day_key, -upper)
+            adjust_reservation(cost_key, cost_day_key, -ceiling)
             continue
         actual = usage["total_tokens"]
-        storage.incrby(key, actual - upper)
+        adjust_reservation(key, tokens_day_key, actual - upper)
         for kind in ("prompt_tokens", "completion_tokens"):
             tokens.labels(kind).inc(usage[kind])
         estimate = (
             usage["prompt_tokens"] * rate_in + usage["completion_tokens"] * rate_out
         ) / 1e6
-        storage.incrby(cost_key, ceil(estimate * 1e6) - ceiling)
+        adjust_reservation(cost_key, cost_day_key, ceil(estimate * 1e6) - ceiling)
         cost.inc(estimate)
         return {
             "content": content,
@@ -459,7 +496,9 @@ def llm_ready():
         if (settings := _provider_settings(name)) is not None
     ]
     if not configured:
-        raise HTTPException(503, "Model credentials, pricing or local endpoint unavailable")
+        raise HTTPException(
+            503, "Model credentials, pricing or local endpoint unavailable"
+        )
     probes = []
     for name, (api_key, _) in configured:
         model = (
@@ -469,7 +508,9 @@ def llm_ready():
             if name == "xai"
             else os.getenv("OPENAI_MODEL", os.getenv("LLM_MODEL", "gpt-4o-mini"))
         )
-        probes.append((name, api_key, model, _ollama_base() if name == "ollama" else ""))
+        probes.append(
+            (name, api_key, model, _ollama_base() if name == "ollama" else "")
+        )
     cache_key = "llm-ready:" + hashlib.sha256(json.dumps(probes).encode()).hexdigest()
     cached = storage.get(cache_key)
     if cached and any(name == cached for name, *_ in probes):
@@ -485,7 +526,9 @@ def llm_ready():
             response = (
                 client.post(url, json={"model": model}, timeout=3)
                 if name == "ollama"
-                else client.get(url, headers={"Authorization": f"Bearer {api_key}"}, timeout=3)
+                else client.get(
+                    url, headers={"Authorization": f"Bearer {api_key}"}, timeout=3
+                )
             )
             if response.is_success:
                 storage.setex(cache_key, 30, name)
