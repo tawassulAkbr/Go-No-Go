@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+import argparse
+import json
 import random
+import sys
 from collections import Counter, defaultdict
 from itertools import product
 from pathlib import Path
 
 from jobs.evaluation.runner import Case, read_cases, summarize
-from services.verdict.src.engine import DIMENSIONS, EvaluationInput, VerdictConfig, decide
+from services.verdict.src.engine import (
+    DIMENSIONS,
+    EvaluationInput,
+    VerdictConfig,
+    decide,
+    load_config,
+)
 
 VERDICTS = frozenset({"GO", "PIVOT", "NO-GO", "INSUFFICIENT_EVIDENCE"})
 
@@ -209,3 +218,28 @@ def cross_validate(
         "min_accuracy": min(accuracies),
         "max_accuracy": max(accuracies),
     }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--labels", type=Path, default=Path("eval/labelled/labelled.jsonl"))
+    parser.add_argument("--config", type=Path, default=Path("k8s/base/config/verdict.yaml"))
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--seed", type=int, default=2026)
+    args = parser.parse_args()
+    try:
+        if args.output.exists():
+            raise ValueError(f"refusing to overwrite existing tuning result: {args.output}")
+        cases = read_reviewed_cases(args.labels)
+        report = tune_cases(cases, load_config(args.config), seed=args.seed)
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"tuning failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"wrote {args.output}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

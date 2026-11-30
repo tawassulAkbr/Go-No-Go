@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -6,6 +7,7 @@ import pytest
 from scripts.tune import (
     cross_validate,
     evaluate_config,
+    main,
     read_reviewed_cases,
     safety_metrics,
     select_best_config,
@@ -130,3 +132,14 @@ def test_cross_validation_reports_all_folds_and_case_ids(tmp_path: Path):
     }
     with pytest.raises(ValueError, match="at least 5"):
         cross_validate(cases, load_config(), folds=5)
+
+
+def test_cli_refuses_to_tune_without_reviewed_labels(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["tune", "--labels", str(tmp_path / "missing.jsonl"), "--output", str(tmp_path / "proposal.json")],
+    )
+    assert main() == 1
+    assert "missing" in capsys.readouterr().err
+    assert not (tmp_path / "proposal.json").exists()
