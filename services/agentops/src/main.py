@@ -111,6 +111,7 @@ pre{{white-space:pre-wrap;overflow-wrap:anywhere}}small{{color:#526359}}
 <section><h2>Fallbacks</h2><pre>{data["fallbacks"]}</pre></section>
 <section><h2>Approvals</h2><pre>{data["approvals"]}</pre></section>
 <section><h2>Blocked injections</h2><pre>{data["blocked_injections"]}</pre></section></div>
+<section><h2>Latest ingestion drift</h2><pre>{escape(json.dumps(data["latest_drift"], indent=2, sort_keys=True) if data["latest_drift"] else "No ingestion report yet")}</pre></section>
 <p><small>Raw payload: <a href="/dashboard/data">/dashboard/data</a>.</small></p>
 <details><summary>Current metrics payload</summary><pre>{rendered}</pre></details>
 </body></html>"""
