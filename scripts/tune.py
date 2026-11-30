@@ -6,7 +6,8 @@ import random
 from collections import defaultdict
 from pathlib import Path
 
-from jobs.evaluation.runner import Case, read_cases
+from jobs.evaluation.runner import Case, read_cases, summarize
+from services.verdict.src.engine import EvaluationInput, VerdictConfig, decide
 
 VERDICTS = frozenset({"GO", "PIVOT", "NO-GO", "INSUFFICIENT_EVIDENCE"})
 
@@ -59,3 +60,14 @@ def safety_metrics(rows: list[tuple[str, str]], false_go_penalty: float = 5.0) -
         "false_go_rate": false_go / len(rows),
         "objective": (correct - false_go_penalty * false_go) / len(rows),
     }
+
+
+def evaluate_config(cases: list[Case], config: VerdictConfig) -> dict[str, object]:
+    rows = [
+        (
+            case.expected_verdict,
+            decide(EvaluationInput.model_validate(case.evaluation.model_dump()), config).verdict,
+        )
+        for case in cases
+    ]
+    return {**summarize(rows), **safety_metrics(rows)}

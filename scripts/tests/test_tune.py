@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts.tune import read_reviewed_cases, safety_metrics, stratified_holdout
+from scripts.tune import evaluate_config, read_reviewed_cases, safety_metrics, stratified_holdout
+from services.verdict.src.engine import load_config
 
 
 def make_cases(tmp_path: Path, count: int = 30) -> Path:
@@ -54,3 +55,14 @@ def test_false_go_on_human_no_go_has_explicit_high_penalty():
     assert risky["false_go_on_no_go"] == 1
     assert safe["false_go_on_no_go"] == 0
     assert safe["objective"] > risky["objective"]
+
+
+def test_offline_evaluation_runs_the_real_verdict_engine(tmp_path: Path):
+    fixture = json.loads(Path("eval/fixtures/labelled.jsonl").read_text())
+    fixture_path = tmp_path / "one.jsonl"
+    fixture_path.write_text(json.dumps(fixture) + "\n")
+    from jobs.evaluation.runner import read_cases
+
+    result = evaluate_config(read_cases(fixture_path), load_config())
+    assert result["accuracy"] == 1
+    assert result["confusion_matrix"]["INSUFFICIENT_EVIDENCE"]["INSUFFICIENT_EVIDENCE"] == 1
