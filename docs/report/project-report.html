@@ -32,4 +32,21 @@
 </table>
 <p class="source">Evidence scope: <code>dev@aa0bf35</code>. Local observations: <code>docs/evidence/phase0-9/local-compose-2026-11-30.md</code> and <code>docs/evidence/phase0-5/k3d-2026-11-29.md</code>. Requirements: <code>docs/Project.pdf</code>, section 6.</p>
 </section>
+<section><div class="folio">CS4032 &middot; PROJECT REPORT &nbsp; / &nbsp; 2</div>
+<h2>Modules and architecture figure</h2>
+<figure>
+<div class="flow">Browser &rarr; M1 UI / gateway &rarr; M3 Orchestrator</div>
+<div class="flow">
+<b>Discover</b> &nbsp; M7 niches &rarr; M8 ideation and debate &rarr; candidate</div>
+<div class="flow">
+<b>Validate</b> &nbsp; evidence &rarr; M9 validators &harr; M10 scorer<br>&darr;<br>M12 critic checks &rarr; M11 verdict &rarr; saved card</div>
+<div class="flow">
+<b>Evidence</b> &nbsp; M4 scouts &rarr; M5 tools &rarr; public sources<br>M6i ingestion &rarr; M6 knowledge base &rarr; cited chunks</div>
+<figcaption>Figure 1. Logical flow. M2 stores profiles and ideas. M13 receives telemetry across workflows. M14 builds and deploys the system.</figcaption>
+</figure>
+<p>M1 authenticates browser requests. M3 coordinates clarifications, approvals and versioned reruns. Postgres persists state, Redis backs caching and coordination, and Qdrant holds searchable chunk vectors. M7 groups cards into niches. M8 uses cited gaps to propose and challenge ideas.</p>
+<p>Four M9 validators cover six scoring dimensions. M10 checks output structure and citation IDs and can fall back to a hosted call through M5. M11 alone maps the resulting measurements to a verdict. M12 handles objections and evidence checks. M10t runs offline GPU training separately from prediction. M13 collects traces, budgets and evaluation signals while M14 supplies CI, container delivery and Kubernetes manifests.</p>
+<p>In the observed local run M7 exposed eight niches but returned zero source-cited gaps. This prevented a ranked Discover demonstration even though search returned cards.</p>
+<p class="source">Source map: <code>README.md</code> (module map), <code>docker-compose.yml</code>, <code>docs/decisions/phase7-validation.md</code>, and the 30 November local run.</p>
+</section>
 </body></html>
