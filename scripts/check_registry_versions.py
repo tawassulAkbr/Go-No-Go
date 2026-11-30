@@ -101,10 +101,7 @@ def validate(root: Path = ROOT, base_ref: str | None = None) -> list[str]:
                     f"versioned artifact changed in place: {path}; create a new versioned file"
                 )
                 continue
-            if (
-                path not in previous
-                and path.rsplit("/", 1)[-1].replace(version, "") in old_by_stem
-            ):
+            if path not in previous:
                 if not _has_eval_result(root, path, version):
                     errors.append(
                         f"new version {path} requires a passing evaluation result in eval/results"
