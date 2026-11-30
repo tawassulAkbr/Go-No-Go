@@ -1,4 +1,4 @@
 uvicorn==0.34.2
 httpx==0.28.1
 prometheus-client==0.22.1
-pydantic==2.11.5
+pydantic==2.11.7
