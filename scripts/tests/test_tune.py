@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from scripts.tune import (
+    cross_validate,
     evaluate_config,
     read_reviewed_cases,
     safety_metrics,
@@ -118,3 +119,14 @@ def test_tuning_never_uses_holdout_cases_to_select_config(tmp_path: Path):
     assert not set(result["train_idea_ids"]) & set(result["holdout_idea_ids"])
     assert result["baseline_holdout"]["cases"] == len(result["holdout_idea_ids"])
     assert "false_go_on_no_go" in result["proposal_holdout"]
+
+
+def test_cross_validation_reports_all_folds_and_case_ids(tmp_path: Path):
+    cases = read_reviewed_cases(make_cases(tmp_path, count=8), minimum=8)
+    report = cross_validate(cases, load_config(), folds=2)
+    assert len(report["folds"]) == 2
+    assert {idea_id for fold in report["folds"] for idea_id in fold["idea_ids"]} == {
+        case.evaluation.idea_id for case in cases
+    }
+    with pytest.raises(ValueError, match="at least 5"):
+        cross_validate(cases, load_config(), folds=5)
