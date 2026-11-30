@@ -5,7 +5,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from urllib.robotparser import RobotFileParser
 
 import httpx
@@ -451,15 +451,47 @@ def llm_ready():
         name.strip()
         for name in os.getenv("LLM_PROVIDER_ORDER", "ollama,openai,xai").split(",")
     ]
-    if not any(
-        _provider_settings(name)
+    configured = [
+        (name, settings)
         for name in providers
         if name in ("ollama", "openai", "xai")
-    ):
-        raise HTTPException(
-            503, "Model credentials, pricing or local endpoint unavailable"
+        if (settings := _provider_settings(name)) is not None
+    ]
+    if not configured:
+        raise HTTPException(503, "Model credentials, pricing or local endpoint unavailable")
+    probes = []
+    for name, (api_key, _) in configured:
+        model = (
+            os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b-instruct")
+            if name == "ollama"
+            else os.getenv("XAI_MODEL", "grok-4.7")
+            if name == "xai"
+            else os.getenv("OPENAI_MODEL", os.getenv("LLM_MODEL", "gpt-4o-mini"))
         )
-    return {"status": "ready", "service": "llm"}
+        probes.append((name, api_key, model, _ollama_base() if name == "ollama" else ""))
+    cache_key = "llm-ready:" + hashlib.sha256(json.dumps(probes).encode()).hexdigest()
+    cached = storage.get(cache_key)
+    if cached and any(name == cached for name, *_ in probes):
+        return {"status": "ready", "service": "llm", "provider": cached}
+    for name, api_key, model, base in probes:
+        if name == "ollama":
+            assert base is not None
+            url = base.removesuffix("/v1") + "/api/show"
+        else:
+            host = "api.x.ai" if name == "xai" else "api.openai.com"
+            url = f"https://{host}/v1/models/{quote(model, safe='')}"
+        try:
+            response = (
+                client.post(url, json={"model": model}, timeout=3)
+                if name == "ollama"
+                else client.get(url, headers={"Authorization": f"Bearer {api_key}"}, timeout=3)
+            )
+            if response.is_success:
+                storage.setex(cache_key, 30, name)
+                return {"status": "ready", "service": "llm", "provider": name}
+        except httpx.HTTPError:
+            continue
+    raise HTTPException(503, "Configured model providers unavailable")
 
 
 @app.get("/metrics")
