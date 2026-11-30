@@ -2,13 +2,13 @@ import json
 
 import pytest
 
-from scripts.phase12_report import read_proposal, write_confusion_artifacts
+from scripts.phase12_report import plot_confusion, read_proposal, write_confusion_artifacts
 from services.verdict.src.engine import load_config
 
 
 def proposal():
     matrix = {"GO": {"GO": 1}}
-    metrics = {"cases": 1, "confusion_matrix": matrix, "false_go_on_no_go": 0, "objective": 1.0}
+    metrics = {"cases": 1, "accuracy": 1.0, "confusion_matrix": matrix, "false_go_on_no_go": 0, "objective": 1.0}
     return {
         "baseline_version": load_config().version,
         "baseline_holdout": metrics,
@@ -42,3 +42,10 @@ def test_before_after_exports_keep_holdout_ids_and_safety_metric(tmp_path):
     assert json.loads(after.read_text())["false_go_on_no_go"] == 0
     with pytest.raises(ValueError, match="overwrite"):
         write_confusion_artifacts(proposal(), tmp_path)
+
+
+def test_matplotlib_plot_is_a_standalone_png(tmp_path):
+    pytest.importorskip("matplotlib")
+    output = tmp_path / "matrices.png"
+    plot_confusion(proposal(), output)
+    assert output.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
