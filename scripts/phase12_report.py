@@ -40,3 +40,30 @@ def read_proposal(path: Path) -> dict[str, Any]:
     if report["holdout_regressed"] != (after["objective"] < before["objective"]):
         raise ValueError("holdout regression flag disagrees with measured objective")
     return report
+
+
+def write_confusion_artifacts(report: dict[str, Any], output_dir: Path) -> tuple[Path, Path]:
+    before_path = output_dir / "before.json"
+    after_path = output_dir / "after.json"
+    if before_path.exists() or after_path.exists():
+        raise ValueError("refusing to overwrite existing before/after artifacts")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    common = {
+        "source": "phase12_offline_heldout",
+        "seed": report.get("seed"),
+        "holdout_idea_ids": report["holdout_idea_ids"],
+    }
+    before = {
+        **common,
+        "config_version": report["baseline_version"],
+        **report["baseline_holdout"],
+    }
+    after = {
+        **common,
+        "config_version": report["proposal"]["version"],
+        "holdout_regressed": report["holdout_regressed"],
+        **report["proposal_holdout"],
+    }
+    before_path.write_text(json.dumps(before, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    after_path.write_text(json.dumps(after, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return before_path, after_path
