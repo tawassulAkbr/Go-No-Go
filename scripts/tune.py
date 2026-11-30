@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 from collections import defaultdict
+from itertools import product
 from pathlib import Path
 
 from jobs.evaluation.runner import Case, read_cases, summarize
@@ -71,3 +72,19 @@ def evaluate_config(cases: list[Case], config: VerdictConfig) -> dict[str, objec
         for case in cases
     ]
     return {**summarize(rows), **safety_metrics(rows)}
+
+
+def threshold_candidates(config: VerdictConfig) -> list[VerdictConfig]:
+    base = config.thresholds
+    candidates = []
+    for go, no, floor in product(
+        (base.T_go - 5, base.T_go, base.T_go + 5),
+        (base.T_no - 5, base.T_no, base.T_no + 5),
+        (base.floor - 0.5, base.floor, base.floor + 0.5),
+    ):
+        if no >= go or floor < 0 or floor > 5:
+            continue
+        values = config.model_dump()
+        values["thresholds"].update(T_go=go, T_no=no, floor=floor)
+        candidates.append(VerdictConfig.model_validate(values))
+    return candidates

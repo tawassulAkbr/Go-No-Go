@@ -3,7 +3,13 @@ from pathlib import Path
 
 import pytest
 
-from scripts.tune import evaluate_config, read_reviewed_cases, safety_metrics, stratified_holdout
+from scripts.tune import (
+    evaluate_config,
+    read_reviewed_cases,
+    safety_metrics,
+    stratified_holdout,
+    threshold_candidates,
+)
 from services.verdict.src.engine import load_config
 
 
@@ -66,3 +72,12 @@ def test_offline_evaluation_runs_the_real_verdict_engine(tmp_path: Path):
     result = evaluate_config(read_cases(fixture_path), load_config())
     assert result["accuracy"] == 1
     assert result["confusion_matrix"]["INSUFFICIENT_EVIDENCE"]["INSUFFICIENT_EVIDENCE"] == 1
+
+
+def test_threshold_candidates_include_baseline_and_valid_neighbours():
+    config = load_config()
+    candidates = threshold_candidates(config)
+    assert len(candidates) == 27
+    assert any(candidate.thresholds == config.thresholds for candidate in candidates)
+    assert all(candidate.thresholds.T_no < candidate.thresholds.T_go for candidate in candidates)
+    assert all(candidate.weights == config.weights for candidate in candidates)
