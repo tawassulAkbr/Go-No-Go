@@ -40,7 +40,9 @@ def chunk_rows(cards: list[Card]) -> list[tuple[Card, str, str]]:
     for card in cards:
         words = card.text.split()
         for number, start in enumerate(range(0, len(words), 240)):
-            rows.append((card, f"{card.id}#c{number}", " ".join(words[start : start + 240])))
+            rows.append(
+                (card, f"{card.id}#c{number}", " ".join(words[start : start + 240]))
+            )
     return rows
 
 
@@ -53,7 +55,11 @@ class Retrieval:
         self.cards = cards
         self.rows = chunk_rows(cards)
         self.by_id = {chunk_id: (card, quote) for card, chunk_id, quote in self.rows}
-        self.bm25 = BM25Okapi([tokenize(quote) or [""] for _, _, quote in self.rows]) if self.rows else None
+        self.bm25 = (
+            BM25Okapi([tokenize(quote) or [""] for _, _, quote in self.rows])
+            if self.rows
+            else None
+        )
         self.qdrant = qdrant
         self.version = hashlib.sha256(
             "\n".join(f"{card.id}:{card.fetched_at}" for card in cards).encode()
@@ -65,8 +71,14 @@ class Retrieval:
         return (
             (not filters.get("source") or card.source == filters["source"])
             and (not filters.get("niche") or filters["niche"] in card.niche_tags)
-            and (not filters.get("date_from") or (published is not None and published >= filters["date_from"]))
-            and (not filters.get("date_to") or (published is not None and published <= filters["date_to"]))
+            and (
+                not filters.get("date_from")
+                or (published is not None and published >= filters["date_from"])
+            )
+            and (
+                not filters.get("date_to")
+                or (published is not None and published <= filters["date_to"])
+            )
         )
 
     def keyword(self, query: str, filters: dict, limit: int = 30) -> list[str]:
@@ -74,32 +86,69 @@ class Retrieval:
             return []
         scores = self.bm25.get_scores(tokenize(query))
         ranked = sorted(range(len(self.rows)), key=lambda i: (-scores[i], i))
-        return [self.rows[i][1] for i in ranked if scores[i] > 0 and self.matches(self.rows[i][0], filters)][:limit]
+        return [
+            self.rows[i][1]
+            for i in ranked
+            if scores[i] > 0 and self.matches(self.rows[i][0], filters)
+        ][:limit]
 
     def dense(self, query: str, filters: dict, limit: int = 30) -> list[str]:
         if self.qdrant is None:
             raise RuntimeError("Vector index is not configured")
         conditions = []
         if filters.get("source"):
-            conditions.append(models.FieldCondition(key="source", match=models.MatchValue(value=filters["source"])))
+            conditions.append(
+                models.FieldCondition(
+                    key="source", match=models.MatchValue(value=filters["source"])
+                )
+            )
         if filters.get("niche"):
-            conditions.append(models.FieldCondition(key="niche", match=models.MatchValue(value=filters["niche"])))
+            conditions.append(
+                models.FieldCondition(
+                    key="niche", match=models.MatchValue(value=filters["niche"])
+                )
+            )
         if filters.get("date_from") or filters.get("date_to"):
-            conditions.append(models.FieldCondition(key="published_at", range=models.DatetimeRange(
-                gte=filters["date_from"].isoformat() if filters.get("date_from") else None,
-                lte=filters["date_to"].isoformat() + "T23:59:59Z" if filters.get("date_to") else None,
-            )))
+            conditions.append(
+                models.FieldCondition(
+                    key="published_at",
+                    range=models.DatetimeRange(
+                        gte=filters["date_from"].isoformat()
+                        if filters.get("date_from")
+                        else None,
+                        lte=filters["date_to"].isoformat() + "T23:59:59Z"
+                        if filters.get("date_to")
+                        else None,
+                    ),
+                )
+            )
         points = self.qdrant.query_points(
-            COLLECTION, query=vector(query), limit=limit * 5,
+            COLLECTION,
+            query=vector(query),
+            limit=limit * 5,
             query_filter=models.Filter(must=conditions) if conditions else None,
         ).points
-        return [str(point.payload["chunk_id"]) for point in points
-                if point.payload and point.payload.get("chunk_id") in self.by_id
-                and self.matches(self.by_id[str(point.payload["chunk_id"])][0], filters)][:limit]
+        return [
+            str(point.payload["chunk_id"])
+            for point in points
+            if point.payload
+            and point.payload.get("chunk_id") in self.by_id
+            and self.matches(self.by_id[str(point.payload["chunk_id"])][0], filters)
+        ][:limit]
 
-    def search(self, query: str, k: int, filters: dict, mode: str = "hybrid", reranker=None) -> list[dict]:
-        dense = self.dense(query, filters) if mode in ("vector", "hybrid", "reranked") else []
-        keyword = self.keyword(query, filters) if mode in ("keyword", "hybrid", "reranked") else []
+    def search(
+        self, query: str, k: int, filters: dict, mode: str = "hybrid", reranker=None
+    ) -> list[dict]:
+        dense = (
+            self.dense(query, filters)
+            if mode in ("vector", "hybrid", "reranked")
+            else []
+        )
+        keyword = (
+            self.keyword(query, filters)
+            if mode in ("keyword", "hybrid", "reranked")
+            else []
+        )
         scores: dict[str, float] = {}
         for ranking in (dense, keyword):
             for rank, chunk_id in enumerate(ranking):
@@ -112,21 +161,44 @@ class Retrieval:
             candidates.sort(key=lambda cid: (-rerank_scores[cid], -scores[cid], cid))
             final_scores = rerank_scores
         now = datetime.now(timezone.utc).isoformat()
-        return [dict(evidence_id=cid, card_id=self.by_id[cid][0].id,
-                     quote=self.by_id[cid][1], source=self.by_id[cid][0].source,
-                     url=str(self.by_id[cid][0].url), retrieved_at=now,
-                     score=round(float(final_scores[cid]), 6)) for cid in candidates[:k]]
+        return [
+            dict(
+                evidence_id=cid,
+                card_id=self.by_id[cid][0].id,
+                quote=self.by_id[cid][1],
+                source=self.by_id[cid][0].source,
+                url=str(self.by_id[cid][0].url),
+                retrieved_at=now,
+                score=round(float(final_scores[cid]), 6),
+            )
+            for cid in candidates[:k]
+        ]
 
     def stats(self, stale_days: int = 90, minimum: int = 10) -> dict:
         from collections import Counter
+
         source = Counter(card.source for card in self.cards)
         niche = Counter(tag for card in self.cards for tag in card.niche_tags)
         fetched = [_as_date(card.fetched_at) for card in self.cards]
+        newest_by_source = {}
+        by_source = {}
+        for card in self.cards:
+            by_source.setdefault(card.source, []).append(_as_date(card.fetched_at))
+        newest_by_source = {
+            name: max(dates).isoformat() for name, dates in sorted(by_source.items())
+        }
         today = datetime.now(timezone.utc).date()
         stale = sum((today - day).days > stale_days for day in fetched)
-        return dict(cards=len(self.cards), sources=dict(source), niches=dict(niche),
-                    oldest_fetched_at=min(fetched).isoformat() if fetched else None,
-                    newest_fetched_at=max(fetched).isoformat() if fetched else None,
-                    stale_percent=round(100 * stale / len(fetched), 2) if fetched else 0,
-                    niches_below_minimum=sorted(tag for tag, count in niche.items() if count < minimum),
-                    kb_version=self.version)
+        return dict(
+            cards=len(self.cards),
+            sources=dict(source),
+            niches=dict(niche),
+            oldest_fetched_at=min(fetched).isoformat() if fetched else None,
+            newest_fetched_at=max(fetched).isoformat() if fetched else None,
+            newest_by_source=newest_by_source,
+            stale_percent=round(100 * stale / len(fetched), 2) if fetched else 0,
+            niches_below_minimum=sorted(
+                tag for tag, count in niche.items() if count < minimum
+            ),
+            kb_version=self.version,
+        )

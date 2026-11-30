@@ -62,6 +62,7 @@ class StatsResponse(StrictModel):
     niches: dict[str, int]
     oldest_fetched_at: str | None
     newest_fetched_at: str | None
+    newest_by_source: dict[str, str]
     stale_percent: float = Field(ge=0, le=100)
     niches_below_minimum: list[str]
     kb_version: str
