@@ -1,9 +1,14 @@
+import csv
 import json
 from pathlib import Path
 
 import pytest
 
-from scripts.phase12_labels import read_candidate_cases, read_reserved_ids
+from scripts.phase12_labels import (
+    read_candidate_cases,
+    read_reserved_ids,
+    write_label_template,
+)
 
 
 def test_reserved_ids_require_at_least_thirty_unique_ideas(tmp_path: Path):
@@ -33,3 +38,24 @@ def test_candidate_cases_must_match_reserved_ideas(tmp_path: Path):
     path.write_text(json.dumps(fixture) + "\n" + json.dumps(duplicate) + "\n")
     with pytest.raises(ValueError, match="one profile per idea"):
         read_candidate_cases(path, ["idea-1", "idea-2"])
+
+
+def test_label_template_contains_profiles_but_no_invented_verdict(tmp_path: Path):
+    fixture = json.loads(Path("eval/fixtures/labelled.jsonl").read_text())
+    for key in ("expected_verdict", "required_tools", "budget_used"):
+        fixture.pop(key)
+    path = tmp_path / "candidates.jsonl"
+    path.write_text(json.dumps(fixture) + "\n")
+    cases = read_candidate_cases(path, [fixture["evaluation"]["idea_id"]])
+    destination = tmp_path / "labels_m1.csv"
+    write_label_template(cases, destination)
+    with destination.open(newline="", encoding="utf-8") as source:
+        rows = list(csv.DictReader(source))
+    assert rows == [
+        {
+            "idea_id": fixture["evaluation"]["idea_id"],
+            "profile_id": fixture["evaluation"]["profile"]["user_id"],
+            "verdict": "",
+            "rationale": "",
+        }
+    ]

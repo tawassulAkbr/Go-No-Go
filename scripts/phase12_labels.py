@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 from pathlib import Path
 
@@ -15,6 +16,9 @@ class Candidate(BaseModel):
 
     case_id: str = Field(min_length=1)
     evaluation: Evaluation
+
+
+LABEL_COLUMNS = ("idea_id", "profile_id", "verdict", "rationale")
 
 
 def read_reserved_ids(path: Path, minimum: int = 30) -> list[str]:
@@ -52,3 +56,19 @@ def read_candidate_cases(path: Path, reserved_ids: list[str]) -> list[Candidate]
         unexpected = sorted(set(idea_ids) - set(reserved_ids))
         raise ValueError(f"candidate IDs differ from reserved IDs: missing={missing}, unexpected={unexpected}")
     return cases
+
+
+def write_label_template(cases: list[Candidate], destination: Path) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with destination.open("w", encoding="utf-8", newline="") as output:
+        writer = csv.DictWriter(output, fieldnames=LABEL_COLUMNS)
+        writer.writeheader()
+        for case in cases:
+            writer.writerow(
+                {
+                    "idea_id": case.evaluation.idea_id,
+                    "profile_id": case.evaluation.profile.user_id,
+                    "verdict": "",
+                    "rationale": "",
+                }
+            )
