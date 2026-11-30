@@ -71,6 +71,17 @@ class Evidence(BaseModel):
     url: str = Field(min_length=8, max_length=2048)
 
 
+class GapFinding(BaseModel):
+    idea_id: str = Field(min_length=1, max_length=100)
+    kind: str = Field(pattern="^(complaint|missing_feature)$")
+    claim: str = Field(min_length=8, max_length=1000)
+    evidence_ids: list[str] = Field(min_length=1, max_length=20)
+
+
+class GapFindingBatch(BaseModel):
+    findings: list[GapFinding] = Field(default_factory=list, max_length=25)
+
+
 class Candidate(BaseModel):
     id: str = Field(min_length=1, max_length=100)
     title: str = Field(min_length=3, max_length=160)
@@ -80,6 +91,7 @@ class Candidate(BaseModel):
     evidence_ids: list[str] = Field(min_length=1, max_length=30)
     estimated_hours: int = Field(ge=1, le=10000)
     skills: list[str] = Field(default_factory=list, max_length=30)
+    gap_findings: list[dict[str, Any]] = Field(default_factory=list, max_length=25)
 
 
 class CandidateBatch(BaseModel):
@@ -225,7 +237,7 @@ def run(body: Request) -> dict[str, Any]:
         "debate": debate,
         "transitions": history,
         "round_limit": 3,
-        "prompt_versions": {"ideator": "v1", "skeptic": "v1", "critic": "M12"},
+        "prompt_versions": {"ideator": "v1", "gap_analyst": "v1", "skeptic": "v1", "critic": "M12"},
     }
 
 
@@ -236,12 +248,13 @@ async def discover(body: Request):
     if body.candidates:
         return run(body)
 
-    evidence = [row.model_dump() for row in body.evidence]
+    evidence_by_id = {row.evidence_id: row.model_dump() for row in body.evidence}
+    supplied_evidence_ids = set(evidence_by_id)
     context = {
         "profile": body.profile.model_dump(),
         "niche": body.niche,
         "gaps": body.gaps,
-        "evidence": evidence,
+        "evidence": list(evidence_by_id.values()),
     }
     ideator = LLMClient(body.run_id)
     generated = await ideator.chat(
@@ -259,6 +272,72 @@ async def discover(body: Request):
     }
     if any(idea.gap_id not in known_gaps for idea in generated.candidates):
         raise HTTPException(502, "Ideator returned a candidate for an unknown gap")
+    if any(
+        not set(idea.evidence_ids) <= supplied_evidence_ids
+        for idea in generated.candidates
+    ):
+        raise HTTPException(502, "Ideator returned an unknown evidence citation")
+
+    # Search the KB for existing products before asking the Skeptic to review
+    # candidates. These records are evidence for clone checks, not instructions.
+    for idea in generated.candidates:
+        matches = await service(
+            "kb",
+            "POST",
+            "/search",
+            {
+                "query": f"{idea.title}. {idea.description}. For {idea.target_user}",
+                "k": 10,
+                "filters": {},
+            },
+        )
+        for item in matches.get("evidence", []):
+            evidence_id = str(item.get("evidence_id", ""))
+            if evidence_id and evidence_id not in evidence_by_id:
+                evidence_by_id[evidence_id] = {
+                    "evidence_id": evidence_id,
+                    "card_id": str(item.get("card_id", "")),
+                    "quote": str(item.get("quote", "")),
+                    "url": str(item.get("url", "")),
+                }
+    evidence = list(evidence_by_id.values())
+
+    # Only evidence-backed complaints and missing features enrich candidates.
+    gap_analyst = LLMClient(body.run_id)
+    findings = await gap_analyst.chat(
+        [
+            {"role": "system", "content": prompt("gap_analyst_v1.txt")},
+            {"role": "user", "content": json.dumps({
+                "candidates": [idea.model_dump() for idea in generated.candidates],
+                "gaps": body.gaps,
+                "evidence": evidence,
+            }, ensure_ascii=False)},
+        ],
+        GapFindingBatch,
+    )
+    candidate_ids = {idea.id for idea in generated.candidates}
+    valid_findings = [
+        item for item in findings.findings
+        if item.idea_id in candidate_ids
+        and set(item.evidence_ids) <= set(evidence_by_id)
+    ]
+    if valid_findings:
+        checked = await service("critic", "POST", "/check", {
+            "run_id": body.run_id,
+            "claims": [{
+                "id": f"gap-{index}", "text": item.claim,
+                "evidence_ids": item.evidence_ids,
+            } for index, item in enumerate(valid_findings)],
+            "evidence": evidence,
+        })
+        supported = {
+            claim["id"] for claim in checked["claims"]
+            if claim["status"] == "supported"
+        }
+        for index, item in enumerate(valid_findings):
+            if f"gap-{index}" in supported:
+                idea = next(idea for idea in generated.candidates if idea.id == item.idea_id)
+                idea.gap_findings.append(item.model_dump(exclude={"idea_id"}))
 
     skeptic = LLMClient(body.run_id)
     arguments = await skeptic.chat(
@@ -280,7 +359,7 @@ async def discover(body: Request):
         ],
         ObjectionBatch,
     )
-    known_evidence = {row.evidence_id for row in body.evidence}
+    known_evidence = set(evidence_by_id)
     if any(not set(item.evidence_ids) <= known_evidence for item in arguments.objections):
         raise HTTPException(502, "Skeptic returned an unknown evidence citation")
 
@@ -321,8 +400,19 @@ async def discover(body: Request):
                     "same_target_user": item.same_target_user,
                 }
             )
+    # Candidate and gap citations must originate in the request. KB matches
+    # are added only as material for Skeptic objections and M12 review.
+    extra_evidence = [
+        Evidence.model_validate(row)
+        for evidence_id, row in evidence_by_id.items()
+        if evidence_id not in supplied_evidence_ids
+    ]
     return run(
         body.model_copy(
-            update={"candidates": generated.candidates, "objections": accepted}
+            update={
+                "evidence": [*body.evidence, *extra_evidence],
+                "candidates": generated.candidates,
+                "objections": accepted,
+            }
         )
     )

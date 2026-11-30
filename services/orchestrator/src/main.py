@@ -154,6 +154,7 @@ async def group_score(s, g):
             )
 
         out = None
+        scoring_unavailable = False
         try:
             async for attempt in AsyncRetrying(
                 stop=stop_after_attempt(2),
@@ -189,14 +190,21 @@ async def group_score(s, g):
         except (httpx.HTTPError, TimeoutError) as exc:
             if not retryable(exc):
                 raise
+            scoring_unavailable = True
     else:
         out = None
+        scoring_unavailable = False
     s["steps"][g] = {
         "hash": key,
         "output": out
         or {
             "scores": [
-                abstain(d, "No validated evidence-backed score") for d in DIMENSIONS[g]
+                abstain(
+                    d,
+                    "Scoring service unavailable; no validated evidence-backed score"
+                    if scoring_unavailable else "No validated evidence-backed score",
+                )
+                for d in DIMENSIONS[g]
             ],
             "gates": {},
         },
