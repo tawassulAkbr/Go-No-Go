@@ -162,4 +162,56 @@
 <p>A snapshot keyword run returned five items for each of the 20 written queries. The local KB service also returned three hits to a live search request. Result counts establish that retrieval ran. Relevance still requires human judgments over the 160 candidates. Recall@5, mean reciprocal rank and nDCG@10 remain unavailable for keyword, vector, hybrid and reranked retrieval. Compare all four modes on the same queries after review.</p>
 <p class="source">Corpus: <code>data/snapshot/cards.jsonl.gz</code>. Retrieval: <code>docs/decisions/002-hybrid-retrieval.md</code>, <code>eval/retrieval/review_sheet.csv</code>, and <code>docs/evidence/phase0-8/status.md</code>.</p>
 </section>
+<section><div class="folio">CS4032 &middot; PROJECT REPORT &nbsp; / &nbsp; 6</div>
+<h2>Fine-tuning</h2>
+<p>M10 targets rubric scoring with cited evidence. The dataset builder requires 300 training examples and at least 60 separately hand-checked test examples across both members. It groups by idea and excludes reserved verdict-evaluation IDs. Examples cover all six dimensions and include thin or contradictory evidence.</p>
+<table>
+<caption>Configured GPU training recipe</caption>
+<tr>
+<th>Base model / method</th>
+<td>Qwen2.5-1.5B-Instruct, 4-bit NF4 double quantization, QLoRA</td>
+</tr>
+<tr>
+<th>Adapter</th>
+<td>Rank 16, alpha 32, dropout 0.05</td>
+</tr>
+<tr>
+<th>Optimization</th>
+<td>Learning rate 0.0002, up to 3 epochs, batch 1 with 8 accumulation steps, seed 2026</td>
+</tr>
+<tr>
+<th>Sequence / stopping</th>
+<td>2,048 tokens, early-stopping patience of one evaluation</td>
+</tr>
+</table>
+<table>
+<caption>Comparison on the checked set at the baseline revision</caption>
+<tr>
+<th>Metric</th>
+<th>Base</th>
+<th>Tuned</th>
+<th>Hosted</th>
+</tr>
+<tr>
+<td>Mean absolute error / within one point</td>
+<td>&mdash;</td>
+<td>&mdash;</td>
+<td>&mdash;</td>
+</tr>
+<tr>
+<td>Valid JSON / valid citations</td>
+<td>&mdash;</td>
+<td>&mdash;</td>
+<td>&mdash;</td>
+</tr>
+<tr>
+<td>Mean latency / API cost per score</td>
+<td>&mdash;</td>
+<td>&mdash;</td>
+<td>&mdash;</td>
+</tr>
+</table>
+<p>Dashes indicate no measured comparison. No checked dataset, release checksum or trained artifact is present on this revision. The live scorer encountered HTTP 502 with an empty Ollama model list. This is a serving failure. It supplies no paired example of tuning helping or hurting. To complete the required failure analysis, record one checked case where tuned error equals or exceeds base error, including both predictions, reference rating, rubric anchor and evidence IDs.</p>
+<p class="source">Settings and data rules: <code>jobs/finetune/settings.json</code> and <code>jobs/finetune/README.md</code>. Comparison: <code>jobs/evaluation/compare_models.py</code>. Local API cost excludes hardware and electricity.</p>
+</section>
 </body></html>
