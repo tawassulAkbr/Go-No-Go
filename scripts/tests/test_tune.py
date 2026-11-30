@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.tune import read_reviewed_cases, stratified_holdout
+from scripts.tune import read_reviewed_cases, safety_metrics, stratified_holdout
 
 
 def make_cases(tmp_path: Path, count: int = 30) -> Path:
@@ -45,3 +45,12 @@ def test_stratified_holdout_is_reproducible_and_preserves_classes(tmp_path: Path
         "GO", "PIVOT", "NO-GO", "INSUFFICIENT_EVIDENCE"
     }
     assert 0.2 <= len(holdout) / len(cases) <= 0.4
+
+
+def test_false_go_on_human_no_go_has_explicit_high_penalty():
+    risky = safety_metrics([("NO-GO", "GO"), ("GO", "GO"), ("PIVOT", "PIVOT")])
+    safe = safety_metrics([("NO-GO", "PIVOT"), ("GO", "GO"), ("PIVOT", "PIVOT")])
+    assert risky["accuracy"] == safe["accuracy"]
+    assert risky["false_go_on_no_go"] == 1
+    assert safe["false_go_on_no_go"] == 0
+    assert safe["objective"] > risky["objective"]

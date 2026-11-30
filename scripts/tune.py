@@ -44,3 +44,18 @@ def stratified_holdout(
         holdout.extend(group[:size])
         train.extend(group[size:])
     return train, holdout
+
+
+def safety_metrics(rows: list[tuple[str, str]], false_go_penalty: float = 5.0) -> dict[str, float | int]:
+    if not rows or false_go_penalty <= 0:
+        raise ValueError("safety metrics need cases and a positive false-GO penalty")
+    correct = sum(expected == predicted for expected, predicted in rows)
+    false_go = sum(
+        expected == "NO-GO" and predicted == "GO" for expected, predicted in rows
+    )
+    return {
+        "accuracy": correct / len(rows),
+        "false_go_on_no_go": false_go,
+        "false_go_rate": false_go / len(rows),
+        "objective": (correct - false_go_penalty * false_go) / len(rows),
+    }
