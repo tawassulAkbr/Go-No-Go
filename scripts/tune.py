@@ -104,3 +104,33 @@ def weight_candidates(config: VerdictConfig, step: float = 5.0) -> list[VerdictC
                 values["weights"][goal][target] += step
                 candidates.append(VerdictConfig.model_validate(values))
     return candidates
+
+
+def config_distance(candidate: VerdictConfig, baseline: VerdictConfig) -> float:
+    threshold_distance = sum(
+        abs(getattr(candidate.thresholds, name) - getattr(baseline.thresholds, name))
+        for name in ("T_go", "T_no", "floor")
+    )
+    weight_distance = sum(
+        abs(candidate.weights[goal][dimension] - baseline.weights[goal][dimension])
+        for goal in baseline.weights
+        for dimension in DIMENSIONS
+    )
+    return threshold_distance + weight_distance
+
+
+def select_best_config(
+    cases: list[Case], candidates: list[VerdictConfig], baseline: VerdictConfig
+) -> tuple[VerdictConfig, dict[str, object]]:
+    if not candidates:
+        raise ValueError("tuning has no candidate configurations")
+    measured = [(candidate, evaluate_config(cases, candidate)) for candidate in candidates]
+    return max(
+        measured,
+        key=lambda item: (
+            item[1]["objective"],
+            -item[1]["false_go_on_no_go"],
+            item[1]["accuracy"],
+            -config_distance(item[0], baseline),
+        ),
+    )
