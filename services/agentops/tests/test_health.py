@@ -103,3 +103,48 @@ async def test_dashboard_exposes_all_six_requested_signals(tmp_path, monkeypatch
         "orchestrator": 0.0,
         "verdict": 10.0,
     }
+
+
+def test_dashboard_exposes_budget_spend_and_user_stops(tmp_path, monkeypatch):
+    from services.agentops.src.agentops.analytics import budget_metrics
+
+    monkeypatch.setenv("BUDGETS_PATH", str(tmp_path / "budgets.json"))
+    (tmp_path / "budgets.json").write_text(
+        '{"cost_micro_per_run":100000,"llm_tokens_per_run":32000,'
+        '"pages_per_run":80,"steps_per_run":20}',
+        encoding="utf-8",
+    )
+    store = TraceStore(tmp_path / "traces")
+    store.append(
+        [
+            TraceRecord(
+                run_id="budget-run",
+                agent="orchestrator",
+                kind="decision",
+                step="needs_answer",
+                output={
+                    "budget": {"cost_usd": 0.02, "tokens": 1000, "pages": 2, "steps": 3}
+                },
+            ),
+            TraceRecord(
+                run_id="budget-run",
+                agent="orchestrator",
+                kind="decision",
+                step="stopped_at_budget",
+            ),
+        ]
+    )
+
+    metrics = budget_metrics(store)
+    assert metrics["asked_user"] == 1
+    assert metrics["stopped_at_budget"] == 1
+    assert metrics["spend_vs_cap"]["budget-run"] == {
+        "cost_usd": 0.02,
+        "cost_cap_usd": 0.1,
+        "tokens": 1000,
+        "token_cap": 32000,
+        "pages": 2,
+        "page_cap": 80,
+        "steps": 3,
+        "step_cap": 20,
+    }
