@@ -125,7 +125,14 @@ def record_trace(record: dict[str, Any]) -> None:
 
 
 @contextmanager
-def trace_step(run_id: str, agent: str, step: str) -> Iterator[None]:
+def trace_step(
+    run_id: str,
+    agent: str,
+    step: str,
+    *,
+    input: Any = None,
+    output: Any = None,
+) -> Iterator[None]:
     step_id = next(_step_ids)
     token = _parent_step.set(step_id)
     start = time.perf_counter()
@@ -147,6 +154,8 @@ def trace_step(run_id: str, agent: str, step: str) -> Iterator[None]:
                 "agent": agent,
                 "step": step,
                 "kind": "decision",
+                "input": input,
+                "output": output,
                 "latency_ms": round((time.perf_counter() - start) * 1000),
                 "error": error,
             }
