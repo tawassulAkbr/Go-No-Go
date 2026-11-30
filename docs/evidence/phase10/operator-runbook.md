@@ -25,3 +25,7 @@ Read the initial password from the running container, complete the setup wizard,
 ## 6. Store credentials safely
 
 Add `kubeconfig` as a Jenkins Secret file and repository access as the `github` credential. Never put either credential value in a Jenkinsfile, command line, or evidence screenshot.
+
+## 7. Configure the pipeline job
+
+Use Pipeline script from SCM, point it to this repository and `Jenkinsfile`, and confirm the job checks out the intended source branch before enabling automatic triggers.
