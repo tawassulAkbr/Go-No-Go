@@ -50,3 +50,24 @@ def read_labelled_ids(path: Path, reserved: set[str]) -> set[str]:
             f"missing={sorted(reserved - set(seen))}, extra={sorted(set(seen) - reserved)}"
         )
     return set(seen)
+
+
+def read_training_ids(path: Path) -> tuple[set[str], int]:
+    if not path.is_file():
+        raise ValueError(f"fine-tuning train file is missing: {path}")
+    ids: set[str] = set()
+    count = 0
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{path}:{line_number}: invalid JSON") from exc
+        if not isinstance(row, dict) or not isinstance(row.get("idea_id"), str) or not row["idea_id"].strip():
+            raise ValueError(f"{path}:{line_number}: missing idea_id")
+        ids.add(row["idea_id"].strip())
+        count += 1
+    if not count:
+        raise ValueError("fine-tuning train file is empty")
+    return ids, count

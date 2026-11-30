@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from scripts.check_leakage import read_labelled_ids, read_reserved_ids
+from scripts.check_leakage import read_labelled_ids, read_reserved_ids, read_training_ids
 
 
 def test_reserved_ids_fail_closed_when_missing_empty_or_duplicated(tmp_path):
@@ -29,3 +29,18 @@ def test_adjudicated_cases_must_match_reserved_ideas(tmp_path):
     path.write_text(json.dumps(row) + "\n" + json.dumps(row) + "\n")
     with pytest.raises(ValueError, match="unique"):
         read_labelled_ids(path, {"idea-1"})
+
+
+def test_training_rows_require_idea_ids_but_allow_multiple_dimensions(tmp_path):
+    path = tmp_path / "train.jsonl"
+    path.write_text("\n")
+    with pytest.raises(ValueError, match="empty"):
+        read_training_ids(path)
+    path.write_text(json.dumps({"dimension": "risk"}) + "\n")
+    with pytest.raises(ValueError, match="missing idea_id"):
+        read_training_ids(path)
+    path.write_text(
+        json.dumps({"idea_id": "train-1", "dimension": "risk"}) + "\n"
+        + json.dumps({"idea_id": "train-1", "dimension": "learning"}) + "\n"
+    )
+    assert read_training_ids(path) == ({"train-1"}, 2)
