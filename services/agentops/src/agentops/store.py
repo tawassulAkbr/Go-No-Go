@@ -5,6 +5,7 @@ import os
 import re
 import sqlite3
 import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -21,10 +22,18 @@ class TraceStore:
         self.lock = threading.RLock()
         self.initialize()
 
-    def connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def connect(self):
         db = sqlite3.connect(self.db_path, timeout=10)
         db.row_factory = sqlite3.Row
-        return db
+        try:
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
 
     def initialize(self) -> None:
         self.trace_dir.mkdir(parents=True, exist_ok=True)
@@ -80,11 +89,14 @@ class TraceStore:
                     (run_id, record.step_id, line, now),
                 )
                 status = "failed" if record.error else "running"
+                if record.step in {"done", "verdict", "card"}:
+                    status = "complete"
                 db.execute(
                     """INSERT INTO traces_index(run_id,cost,latency,status,steps,updated_at)
                     VALUES(?,?,?,?,1,?) ON CONFLICT(run_id) DO UPDATE SET
                     cost=cost+excluded.cost, latency=latency+excluded.latency,
-                    status=CASE WHEN excluded.status='failed' THEN 'failed' ELSE traces_index.status END,
+                    status=CASE WHEN traces_index.status='failed' OR excluded.status='failed' THEN 'failed'
+                        WHEN excluded.status='complete' THEN 'complete' ELSE traces_index.status END,
                     steps=steps+1, updated_at=excluded.updated_at""",
                     (run_id, record.cost_usd, record.latency_ms, status, now),
                 )
