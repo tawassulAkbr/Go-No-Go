@@ -70,7 +70,7 @@ def test_full_comparison_reads_gold_from_checked_example(tmp_path, monkeypatch):
         return content, 10.0
 
     async def hosted_call(_messages, _run_id):
-        return content, 15.0, 0.01
+        return content, 15.0, 0.01, "test-hosted"
 
     monkeypatch.setenv("BASE_SCORER_URL", "http://base")
     monkeypatch.setenv("TUNED_SCORER_URL", "http://tuned")
@@ -83,6 +83,9 @@ def test_full_comparison_reads_gold_from_checked_example(tmp_path, monkeypatch):
     assert result["checked_examples"] == 60
     assert result["metrics"]["base"]["mae_vs_human"] == 0
     assert result["metrics"]["fine_tuned"]["valid_json_rate"] == 1
+    assert len(result["predictions"]["base"]) == 60
+    assert result["predictions"]["hosted"][0]["model"] == "test-hosted"
+    assert len(result["evaluation_set_sha256"]) == 64
     assert output.exists()
 
 

@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import statistics
@@ -56,7 +57,7 @@ async def local_call(
 
 async def hosted_call(
     messages: list[dict[str, str]], run_id: str
-) -> tuple[str, float, float]:
+) -> tuple[str, float, float, str]:
     client = LLMClient(run_id)
     start = time.perf_counter()
     content = ""
@@ -67,7 +68,7 @@ async def hosted_call(
         # A returned but malformed hosted response counts as invalid JSON.
         pass
     elapsed = (time.perf_counter() - start) * 1000
-    return content, elapsed, float(client.metrics["cost"])
+    return content, elapsed, float(client.metrics["cost"]), client.model
 
 
 def rating(content: str) -> dict[str, Any]:
@@ -108,9 +109,10 @@ def summarize(
 async def compare(
     test_path: Path, output: Path, failure_note: str | None
 ) -> dict[str, Any]:
+    checked_file = test_path.read_bytes()
     examples = [
         json.loads(line)
-        for line in test_path.read_text(encoding="utf-8").splitlines()
+        for line in checked_file.decode("utf-8").splitlines()
         if line.strip()
     ]
     examples = [row for row in examples if row.get("checked") is True]
@@ -142,6 +144,8 @@ async def compare(
     model_rows: dict[str, list[dict[str, Any]]] = {
         name: [] for name in ("base", "fine_tuned", "hosted")
     }
+    base_model = os.getenv("BASE_SCORER_MODEL", "qwen2.5:1.5b-instruct")
+    tuned_model = os.getenv("TUNED_SCORER_MODEL", "phase8-scorer")
     base_url = os.environ["BASE_SCORER_URL"]
     tuned_url = os.environ["TUNED_SCORER_URL"]
     for index, (example, messages, gold, allowed) in enumerate(prepared):
@@ -150,7 +154,7 @@ async def compare(
                 "base",
                 lambda: local_call(
                     base_url,
-                    os.getenv("BASE_SCORER_MODEL", "qwen2.5:1.5b-instruct"),
+                    base_model,
                     messages,
                 ),
             ),
@@ -158,15 +162,19 @@ async def compare(
                 "fine_tuned",
                 lambda: local_call(
                     tuned_url,
-                    os.getenv("TUNED_SCORER_MODEL", "phase8-scorer"),
+                    tuned_model,
                     messages,
                 ),
             ),
         ):
             raw, latency = await call()
             model_rows[name].append(_record(example, gold, allowed, raw, latency, 0.0))
-        raw, latency, cost = await hosted_call(messages, f"phase8-eval-{index}")
+        raw, latency, cost, hosted_model = await hosted_call(
+            messages, f"phase8-eval-{index}"
+        )
         model_rows["hosted"].append(_record(example, gold, allowed, raw, latency, cost))
+
+        model_rows["hosted"][-1]["model"] = hosted_model
 
     metrics = {name: summarize(examples, values) for name, values in model_rows.items()}
     regressions = []
@@ -190,6 +198,9 @@ async def compare(
     result = {
         "status": "measured",
         "evaluation_set": str(test_path),
+        "evaluation_set_sha256": hashlib.sha256(checked_file).hexdigest(),
+        "local_model_tags": {"base": base_model, "fine_tuned": tuned_model},
+        "predictions": model_rows,
         "checked_examples": len(examples),
         "metrics": metrics,
         "fine_tuning_not_helpful_example": regressions[0] if regressions else None,
@@ -262,20 +273,21 @@ def write_markdown(path: Path, result: dict[str, Any]) -> None:
         "",
     ]
     example = result["fine_tuning_not_helpful_example"]
-    if example and result["fine_tuning_not_helpful_explanation"]:
+    if example:
         lines += [
             "## Example where fine-tuning did not help",
             "",
             f"Idea `{example['idea_id']}`, dimension `{example['dimension']}`: human {example['human_score']}, base {example['base_score']}, fine-tuned {example['fine_tuned_score']}.",
             "",
-            result["fine_tuning_not_helpful_explanation"],
+            result["fine_tuning_not_helpful_explanation"]
+            or "Team interpretation pending.",
             "",
         ]
     else:
         lines += [
             "## Example where fine-tuning did not help",
             "",
-            "Pending measured predictions and a team-written explanation; this section must be completed before accepting P8.",
+            "No pair of schema-valid base and tuned scores met the non-improvement criterion in this run.",
             "",
         ]
     path.write_text("\n".join(lines), encoding="utf-8")
