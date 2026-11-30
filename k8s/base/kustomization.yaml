@@ -17,6 +17,9 @@ resources:
 - cron-scout-rubygems.yaml
 - cron-scout-reddit.yaml
 configMapGenerator:
+- name: budgets
+  files:
+  - budgets.yaml=config/budgets.yaml
 - name: platform-config
   literals:
   - ORCHESTRATOR_URL=http://orchestrator:8000
