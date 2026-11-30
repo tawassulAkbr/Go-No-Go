@@ -19,6 +19,7 @@ class Candidate(BaseModel):
 
 
 LABEL_COLUMNS = ("idea_id", "profile_id", "verdict", "rationale")
+VERDICTS = frozenset({"GO", "PIVOT", "NO-GO", "INSUFFICIENT_EVIDENCE"})
 
 
 def read_reserved_ids(path: Path, minimum: int = 30) -> list[str]:
@@ -72,3 +73,38 @@ def write_label_template(cases: list[Candidate], destination: Path) -> None:
                     "rationale": "",
                 }
             )
+
+
+def read_member_labels(path: Path, cases: list[Candidate]) -> dict[str, dict[str, str]]:
+    if not path.is_file():
+        raise ValueError(f"member label sheet is missing: {path}")
+    expected = {
+        case.evaluation.idea_id: case.evaluation.profile.user_id for case in cases
+    }
+    with path.open(newline="", encoding="utf-8-sig") as source:
+        reader = csv.DictReader(source)
+        if tuple(reader.fieldnames or ()) != LABEL_COLUMNS:
+            raise ValueError(f"label sheet needs columns {LABEL_COLUMNS}")
+        labels: dict[str, dict[str, str]] = {}
+        for line, row in enumerate(reader, 2):
+            if None in row or any(value is None for value in row.values()):
+                raise ValueError(f"{path}:{line}: malformed CSV row")
+            idea_id = row["idea_id"].strip()
+            if idea_id in labels:
+                raise ValueError(f"{path}:{line}: duplicate idea ID {idea_id}")
+            if idea_id not in expected or row["profile_id"].strip() != expected[idea_id]:
+                raise ValueError(f"{path}:{line}: unknown idea or wrong profile")
+            verdict = row["verdict"].strip()
+            rationale = row["rationale"].strip()
+            if verdict not in VERDICTS or not rationale:
+                raise ValueError(f"{path}:{line}: verdict and rationale are required")
+            labels[idea_id] = {
+                "idea_id": idea_id,
+                "profile_id": expected[idea_id],
+                "verdict": verdict,
+                "rationale": rationale,
+            }
+    missing = sorted(set(expected) - set(labels))
+    if missing:
+        raise ValueError(f"{path}: missing labels for {missing}")
+    return labels

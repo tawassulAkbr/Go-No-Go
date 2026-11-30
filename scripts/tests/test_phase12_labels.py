@@ -6,6 +6,7 @@ import pytest
 
 from scripts.phase12_labels import (
     read_candidate_cases,
+    read_member_labels,
     read_reserved_ids,
     write_label_template,
 )
@@ -59,3 +60,29 @@ def test_label_template_contains_profiles_but_no_invented_verdict(tmp_path: Path
             "rationale": "",
         }
     ]
+
+
+def test_member_labels_require_real_verdict_rationale_and_matching_profile(tmp_path: Path):
+    fixture = json.loads(Path("eval/fixtures/labelled.jsonl").read_text())
+    for key in ("expected_verdict", "required_tools", "budget_used"):
+        fixture.pop(key)
+    candidate_path = tmp_path / "candidates.jsonl"
+    candidate_path.write_text(json.dumps(fixture) + "\n")
+    cases = read_candidate_cases(candidate_path, [fixture["evaluation"]["idea_id"]])
+    sheet = tmp_path / "labels.csv"
+    write_label_template(cases, sheet)
+    with pytest.raises(ValueError, match="verdict and rationale"):
+        read_member_labels(sheet, cases)
+    sheet.write_text(
+        "idea_id,profile_id,verdict,rationale\n"
+        f"{fixture['evaluation']['idea_id']},wrong,GO,Reviewed evidence\n"
+    )
+    with pytest.raises(ValueError, match="wrong profile"):
+        read_member_labels(sheet, cases)
+    sheet.write_text(
+        "idea_id,profile_id,verdict,rationale\n"
+        f"{fixture['evaluation']['idea_id']},agentops-fixture,NO-GO,Reviewed evidence\n"
+    )
+    assert read_member_labels(sheet, cases)[fixture["evaluation"]["idea_id"]][
+        "verdict"
+    ] == "NO-GO"
