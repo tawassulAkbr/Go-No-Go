@@ -57,3 +57,7 @@ Rollback inspects current Deployment images and undoes only workloads still usin
 ## 14. Supply reviewed evaluation data
 
 Create `eval-labels` with the reviewed `labelled.jsonl` key and `eval-baseline` with `baseline.json`. Keep the actual source data under the project’s review and privacy rules.
+
+## 15. Inspect a nightly result
+
+Record the timer build number, selected last-green SHA, evaluator output, and baseline comparison. A missing or empty ConfigMap input is an intentional failure.
