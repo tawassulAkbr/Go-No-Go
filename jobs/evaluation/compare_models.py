@@ -123,18 +123,28 @@ async def compare(
     keys = [(row.get("idea_id"), row.get("dimension")) for row in examples]
     if len(set(keys)) != len(keys):
         raise ValueError("comparison contains duplicate idea/dimension rows")
+    if os.getenv("LLM_MODE") == "replay":
+        raise ValueError("measured hosted comparison requires live M5 calls")
+    prepared = []
+    for example in examples:
+        messages = scoring_messages(example)
+        gold = Rating.model_validate_json(
+            example["messages"][2]["content"]
+        ).model_dump()
+        if gold["score"] != example["score"]:
+            raise ValueError("human score differs from the checked chat label")
+        allowed = set(example["available_evidence_ids"])
+        if not set(gold["evidence_ids"]) <= allowed:
+            raise ValueError(
+                f"unknown evidence in human label for {example['idea_id']}"
+            )
+        prepared.append((example, messages, gold, allowed))
     model_rows: dict[str, list[dict[str, Any]]] = {
         name: [] for name in ("base", "fine_tuned", "hosted")
     }
     base_url = os.environ["BASE_SCORER_URL"]
     tuned_url = os.environ["TUNED_SCORER_URL"]
-    for index, example in enumerate(examples):
-        messages = scoring_messages(example)
-        gold = json.loads(example["messages"][2]["content"])
-        Rating.model_validate(gold)
-        if gold["score"] != example["score"]:
-            raise ValueError("human score differs from the checked chat label")
-        allowed = set(example["available_evidence_ids"])
+    for index, (example, messages, gold, allowed) in enumerate(prepared):
         for name, call in (
             (
                 "base",
