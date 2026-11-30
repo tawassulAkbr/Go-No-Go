@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from scripts.phase12_report import read_proposal
+from scripts.phase12_report import read_proposal, write_confusion_artifacts
 from services.verdict.src.engine import load_config
 
 
@@ -34,3 +34,11 @@ def test_proposal_reader_rejects_overlap_and_incomplete_metrics(tmp_path):
     path.write_text(json.dumps(value))
     with pytest.raises(ValueError, match="incomplete"):
         read_proposal(path)
+
+
+def test_before_after_exports_keep_holdout_ids_and_safety_metric(tmp_path):
+    before, after = write_confusion_artifacts(proposal(), tmp_path)
+    assert json.loads(before.read_text())["holdout_idea_ids"] == ["holdout-1"]
+    assert json.loads(after.read_text())["false_go_on_no_go"] == 0
+    with pytest.raises(ValueError, match="overwrite"):
+        write_confusion_artifacts(proposal(), tmp_path)
