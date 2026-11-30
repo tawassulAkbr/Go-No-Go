@@ -472,7 +472,12 @@ async def advance(s):
                     ]
                     if "competition" not in supported:
                         s["evaluation"].pop("duplicate_product", None)
-                await event(s, "skeptic", {"accepted_objections": [], "mode": "stub"})
+                await event(s, "critic_review", {
+                    "claims_checked": len(claims),
+                    "claims_supported": sum(
+                        not score["abstained"] for score in s["evaluation"]["scores"]
+                    ),
+                })
                 move(s, S.STABILITY)
             elif p == S.STABILITY:
                 s["verdict"] = await service(
