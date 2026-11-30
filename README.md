@@ -22,6 +22,7 @@ The target deployment uses Kubernetes, GitHub Actions and Jenkins. Shared contra
 | [Rules](docs/rule.md) | Rules, requirements and limits (tags: **[B]** brief, **[G]** guide, **[T]** our convention). §19 holds our decisions A1–A10 |
 | [Completion checklist](docs/project_completion.md) | Master plan: acceptance checklist U1–U10, module checklist M1–M14, submission checklist, timeline |
 | [Phase plans P00–P13](docs/Phases/) | What each member builds, in order, with Windows setup |
+| [Phase 10 Jenkins lab](jenkins/README.md) and [Phase 10 evidence ledger](docs/evidence/phase10/README.md) | Jenkins setup, delivery checks, hardening demos, and runtime evidence status |
 | [Service interfaces](docs/api.md) | Gateway and internal endpoints used by the modules |
 | [Commands and ports](docs/Phases/Appendix_commands_and_ports.md) | Command cheat-sheet and port map |
 | `docs/decisions/` | Design decision records (at least 3) |

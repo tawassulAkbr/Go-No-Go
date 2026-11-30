@@ -80,7 +80,13 @@ def move(s, target):
 
 
 async def event(s, name, data):
-    with trace_step(s["run_id"], "orchestrator", name):
+    with trace_step(
+        s["run_id"],
+        "orchestrator",
+        name,
+        input={"event": name},
+        output={"data": data, "budget": s.get("budget", {})},
+    ):
         key = f"run:{s['run_id']}:events"
         await redis.xadd(key, {"event": name, "data": json.dumps(data)}, maxlen=1000)
         await redis.expire(key, 86400)
