@@ -197,6 +197,11 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
+        volumeMounts:
+        - { name: budgets, mountPath: /app/config/budgets.yaml, subPath: budgets.yaml, readOnly: true }
+      volumes:
+      - name: budgets
+        configMap: { name: budgets, items: [{ key: budgets.yaml, path: budgets.yaml }] }
 ---
 apiVersion: v1
 kind: Service
@@ -298,6 +303,11 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
+        volumeMounts:
+        - { name: budgets, mountPath: /app/config/budgets.yaml, subPath: budgets.yaml, readOnly: true }
+      volumes:
+      - name: budgets
+        configMap: { name: budgets, items: [{ key: budgets.yaml, path: budgets.yaml }] }
 ---
 apiVersion: v1
 kind: Service
