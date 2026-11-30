@@ -9,6 +9,7 @@ from scripts.tune import (
     safety_metrics,
     stratified_holdout,
     threshold_candidates,
+    weight_candidates,
 )
 from services.verdict.src.engine import load_config
 
@@ -81,3 +82,14 @@ def test_threshold_candidates_include_baseline_and_valid_neighbours():
     assert any(candidate.thresholds == config.thresholds for candidate in candidates)
     assert all(candidate.thresholds.T_no < candidate.thresholds.T_go for candidate in candidates)
     assert all(candidate.weights == config.weights for candidate in candidates)
+
+
+def test_weight_candidates_transfer_five_points_within_one_goal():
+    config = load_config()
+    candidates = weight_candidates(config)
+    assert len(candidates) > 50
+    for candidate in candidates:
+        changed_goals = [goal for goal in config.weights if candidate.weights[goal] != config.weights[goal]]
+        assert len(changed_goals) == 1
+        assert sum(candidate.weights[changed_goals[0]].values()) == 100
+        assert candidate.thresholds == config.thresholds
