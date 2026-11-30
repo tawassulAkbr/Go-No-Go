@@ -52,6 +52,10 @@ def build_index(snapshot: Path = ROOT / "data/snapshot/cards.jsonl.gz") -> Retri
 
 
 def metrics(rankings: list[list[str]], relevant: list[set[str]]) -> dict[str, float]:
+    if not rankings or len(rankings) != len(relevant):
+        raise ValueError("Rankings and relevance judgments must have the same nonzero length")
+    if any(not truth for truth in relevant):
+        raise ValueError("Every query needs at least one relevant card")
     recall = []
     reciprocal = []
     ndcg = []
