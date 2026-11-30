@@ -8,6 +8,8 @@ from typing import Any
 
 from services.verdict.src.engine import VerdictConfig
 
+LABELS = ("GO", "PIVOT", "NO-GO", "INSUFFICIENT_EVIDENCE")
+
 
 def read_proposal(path: Path) -> dict[str, Any]:
     if not path.is_file():
@@ -32,7 +34,12 @@ def read_proposal(path: Path) -> dict[str, Any]:
     for name, result in (("baseline", before), ("proposal", after)):
         if not isinstance(result, dict) or result.get("cases") != len(holdout):
             raise ValueError(f"{name} holdout case count does not match idea IDs")
-        if not isinstance(result.get("confusion_matrix"), dict) or not isinstance(result.get("false_go_on_no_go"), int):
+        if (
+            not isinstance(result.get("confusion_matrix"), dict)
+            or not isinstance(result.get("false_go_on_no_go"), int)
+            or not isinstance(result.get("accuracy"), (int, float))
+            or not 0 <= result["accuracy"] <= 1
+        ):
             raise ValueError(f"{name} holdout metrics are incomplete")
     config = VerdictConfig.model_validate(report["proposal"])
     if config.version != report["baseline_version"]:
@@ -67,3 +74,38 @@ def write_confusion_artifacts(report: dict[str, Any], output_dir: Path) -> tuple
     before_path.write_text(json.dumps(before, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     after_path.write_text(json.dumps(after, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return before_path, after_path
+
+
+def plot_confusion(report: dict[str, Any], destination: Path) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from matplotlib import pyplot as plt
+
+    if destination.exists():
+        raise ValueError(f"refusing to overwrite existing plot: {destination}")
+    figure, axes = plt.subplots(1, 2, figsize=(12, 5), constrained_layout=True)
+    for axis, title, metrics in zip(
+        axes,
+        ("Before", "After"),
+        (report["baseline_holdout"], report["proposal_holdout"]),
+        strict=True,
+    ):
+        matrix = [
+            [metrics["confusion_matrix"].get(expected, {}).get(predicted, 0) for predicted in LABELS]
+            for expected in LABELS
+        ]
+        axis.imshow(matrix, cmap="Blues", vmin=0)
+        axis.set_xticks(range(4), LABELS, rotation=35, ha="right")
+        axis.set_yticks(range(4), LABELS)
+        axis.set_xlabel("Engine verdict")
+        axis.set_ylabel("Human verdict")
+        axis.set_title(
+            f"{title}: accuracy {metrics['accuracy']:.1%}; false GO on NO-GO: {metrics['false_go_on_no_go']}"
+        )
+        for row in range(4):
+            for column in range(4):
+                axis.text(column, row, str(matrix[row][column]), ha="center", va="center")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    figure.savefig(destination, dpi=160)
+    plt.close(figure)
