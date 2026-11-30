@@ -448,7 +448,7 @@ async def advance(s):
                             )
                             statuses = {c["id"]: c["status"] for c in checked["claims"]}
                             cached.update(
-                                {claim_key(c): statuses[c["id"]] for c in pending}
+                                {claim_key(c): statuses.get(c["id"], "not_supported") for c in pending}
                             )
                         supported = {
                             c["id"]
