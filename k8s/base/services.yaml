@@ -683,14 +683,18 @@ spec:
   template:
     metadata: { labels: { app: agentops } }
     spec:
-      securityContext: { runAsNonRoot: true }
+      securityContext: { runAsNonRoot: true, fsGroup: 10001 }
       containers:
       - name: agentops
         image: k3d-idea-registry:5001/agentops:0000000
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        env:
+        - { name: AGENTOPS_DATA_DIR, value: /data/agentops }
         ports: [{ containerPort: 8000 }]
+        volumeMounts:
+        - { name: trace-data, mountPath: /data }
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
           initialDelaySeconds: 2
@@ -705,6 +709,9 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
+      volumes:
+      - name: trace-data
+        persistentVolumeClaim: { claimName: agentops-data }
 ---
 apiVersion: v1
 kind: Service
