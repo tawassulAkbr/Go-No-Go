@@ -2,6 +2,7 @@ import os
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse, Response
 from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
+from tracing import instrument_fastapi
 import psycopg
 from redis import Redis, RedisError
 from .routes.api import router
@@ -42,3 +43,6 @@ def ready():
 @app.get("/metrics")
 def metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
+instrument_fastapi(app, "profile")
