@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import hashlib
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +48,8 @@ def read_proposal(path: Path) -> dict[str, Any]:
     holdout = report["holdout_idea_ids"]
     if not isinstance(train, list) or not isinstance(holdout, list) or not train or not holdout:
         raise ValueError("tuning proposal needs nonempty train and holdout idea IDs")
+    if any(not isinstance(value, str) or not value.strip() for value in train + holdout):
+        raise ValueError("tuning proposal idea IDs must be nonempty strings")
     if set(train) & set(holdout) or len(train) != len(set(train)) or len(holdout) != len(set(holdout)):
         raise ValueError("tuning proposal has overlapping or duplicate idea IDs")
     before = report["baseline_holdout"]
@@ -58,8 +62,25 @@ def read_proposal(path: Path) -> dict[str, Any]:
             or not isinstance(result.get("false_go_on_no_go"), int)
             or not isinstance(result.get("accuracy"), (int, float))
             or not 0 <= result["accuracy"] <= 1
+            or not isinstance(result.get("objective"), (int, float))
         ):
             raise ValueError(f"{name} holdout metrics are incomplete")
+        matrix = result["confusion_matrix"]
+        if any(label not in LABELS for label in matrix):
+            raise ValueError(f"{name} confusion matrix has unknown labels")
+        if any(not isinstance(row, dict) or any(label not in LABELS for label in row) for row in matrix.values()):
+            raise ValueError(f"{name} confusion matrix has unknown predictions")
+        counts = [count for row in matrix.values() for count in row.values()]
+        if any(not isinstance(count, int) or count < 0 for count in counts) or sum(counts) != result["cases"]:
+            raise ValueError(f"{name} confusion matrix count differs from holdout size")
+        correct = sum(matrix.get(label, {}).get(label, 0) for label in LABELS)
+        false_go = matrix.get("NO-GO", {}).get("GO", 0)
+        if (
+            abs(result["accuracy"] - correct / result["cases"]) > 1e-9
+            or result["false_go_on_no_go"] != false_go
+            or abs(result["objective"] - (correct - 5 * false_go) / result["cases"]) > 1e-9
+        ):
+            raise ValueError(f"{name} metrics disagree with confusion matrix")
     config = VerdictConfig.model_validate(report["proposal"])
     if config.version != report["baseline_version"]:
         raise ValueError("proposal must retain baseline version until approved")
@@ -160,3 +181,37 @@ def apply_reviewed_config(
     temporary = config_path.with_suffix(".yaml.tmp")
     temporary.write_text(yaml.safe_dump(values, sort_keys=False), encoding="utf-8")
     temporary.replace(config_path)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("render", "apply"))
+    parser.add_argument("--proposal", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, default=Path("eval/results/phase12"))
+    parser.add_argument("--approval", type=Path)
+    parser.add_argument("--new-version")
+    parser.add_argument("--config", type=Path, default=Path("k8s/base/config/verdict.yaml"))
+    args = parser.parse_args()
+    try:
+        report = read_proposal(args.proposal)
+        if args.action == "render":
+            plot = args.output_dir / "confusion.png"
+            if any((args.output_dir / name).exists() for name in ("before.json", "after.json", "confusion.png")):
+                raise ValueError("refusing to overwrite existing Phase 12 report artifacts")
+            write_confusion_artifacts(report, args.output_dir)
+            plot_confusion(report, plot)
+            print(f"wrote {args.output_dir}")
+        else:
+            if args.approval is None or args.new_version is None:
+                raise ValueError("apply needs --approval and --new-version")
+            approval = read_team_approval(args.approval, args.proposal)
+            apply_reviewed_config(report, approval, args.config, args.new_version)
+            print(f"updated {args.config} to {args.new_version}")
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"Phase 12 report failed: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
