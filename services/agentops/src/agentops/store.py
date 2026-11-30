@@ -15,7 +15,9 @@ from .models import TraceRecord
 
 class TraceStore:
     def __init__(self, root: str | Path | None = None):
-        self.root = Path(root or os.getenv("AGENTOPS_DATA_DIR", "/data/agentops"))
+        # Kubernetes supplies AGENTOPS_DATA_DIR for the persistent volume. Keep
+        # imports and local/CI runs writable when no deployment path is set.
+        self.root = Path(root or os.getenv("AGENTOPS_DATA_DIR", "/tmp/agentops"))
         self.trace_dir = self.root / "traces"
         self.drift_dir = self.root / "drift"
         self.db_path = self.root / "agentops.sqlite3"
