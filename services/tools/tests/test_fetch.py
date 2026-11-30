@@ -278,3 +278,66 @@ def test_llm_ready_requires_a_configured_provider(gateway, monkeypatch):
     monkeypatch.delenv("XAI_API_KEY", raising=False)
     c = gateway(lambda _: httpx.Response(500))
     assert c.get("/llm/ready").status_code == 503
+
+
+def test_llm_ready_rejects_a_configured_but_unavailable_hosted_model(gateway, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
+    monkeypatch.setenv("OPENAI_INPUT_USD_PER_MILLION", "1")
+    monkeypatch.setenv("OPENAI_OUTPUT_USD_PER_MILLION", "1")
+    c = gateway(lambda _: httpx.Response(403))
+    assert c.get("/llm/ready").status_code == 503
+
+
+def test_llm_ready_accepts_an_accessible_hosted_model(gateway, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
+    monkeypatch.setenv("OPENAI_INPUT_USD_PER_MILLION", "1")
+    monkeypatch.setenv("OPENAI_OUTPUT_USD_PER_MILLION", "1")
+    calls = []
+
+    def reply(request):
+        calls.append(str(request.url))
+        assert request.headers["Authorization"] == "Bearer openai-test"
+        return httpx.Response(200, json={"id": "gpt-4o-mini"})
+
+    c = gateway(reply)
+    assert c.get("/llm/ready").json() == {
+        "status": "ready", "service": "llm", "provider": "openai"
+    }
+    assert calls == ["https://api.openai.com/v1/models/gpt-4o-mini"]
+
+
+def test_llm_ready_reuses_a_recent_successful_probe(gateway, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
+    monkeypatch.setenv("OPENAI_INPUT_USD_PER_MILLION", "1")
+    monkeypatch.setenv("OPENAI_OUTPUT_USD_PER_MILLION", "1")
+    calls = []
+
+    def reply(request):
+        calls.append(request.url.path)
+        return httpx.Response(200, json={"id": "gpt-4o-mini"})
+
+    c = gateway(reply)
+    assert c.get("/llm/ready").status_code == 200
+    assert c.get("/llm/ready").status_code == 200
+    assert calls == ["/v1/models/gpt-4o-mini"]
+
+
+def test_llm_ready_does_not_reuse_a_different_keys_probe(gateway, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "first-key")
+    monkeypatch.setenv("OPENAI_INPUT_USD_PER_MILLION", "1")
+    monkeypatch.setenv("OPENAI_OUTPUT_USD_PER_MILLION", "1")
+    calls = []
+
+    def reply(request):
+        calls.append(request.headers["Authorization"])
+        return httpx.Response(200 if calls[-1] == "Bearer first-key" else 403)
+
+    c = gateway(reply)
+    assert c.get("/llm/ready").status_code == 200
+    monkeypatch.setenv("OPENAI_API_KEY", "second-key")
+    assert c.get("/llm/ready").status_code == 503
+    assert calls == ["Bearer first-key", "Bearer second-key"]
