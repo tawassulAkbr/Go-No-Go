@@ -13,7 +13,9 @@ from platform_stub import create_app
 from llm import LLMClient, service
 
 app = create_app("ideation")
-PROMPT_DIR = Path(os.getenv("PROMPT_DIR", Path(__file__).resolve().parents[1] / "prompts"))
+PROMPT_DIR = Path(
+    os.getenv("PROMPT_DIR", Path(__file__).resolve().parents[1] / "prompts")
+)
 
 
 def prompt(name: str) -> str:
@@ -118,12 +120,16 @@ class Request(BaseModel):
     candidates: list[Candidate] = Field(default_factory=list, max_length=30)
     objections: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
     niche: str = Field(default="", max_length=200)
-    run_id: str = Field(default_factory=lambda: str(uuid4()), min_length=1, max_length=128)
+    run_id: str = Field(
+        default_factory=lambda: str(uuid4()), min_length=1, max_length=128
+    )
     budget_approved: bool = False
 
     @model_validator(mode="after")
     def citations_exist(self):
         evidence_ids = {row.evidence_id for row in self.evidence}
+        if len(evidence_ids) != len(self.evidence):
+            raise ValueError("evidence ids must be unique")
         gap_ids = [str(row.get("gap_id", row.get("id", ""))) for row in self.gaps]
         if len(set(gap_ids)) != len(gap_ids) or "" in gap_ids:
             raise ValueError("gap ids must be present and unique")
@@ -140,6 +146,13 @@ class Request(BaseModel):
                 raise ValueError("candidate cites unsupplied evidence")
             if candidate.gap_id not in gaps:
                 raise ValueError("candidate references an unknown gap")
+            gap = next(
+                row
+                for row in self.gaps
+                if str(row.get("gap_id", row.get("id", ""))) == candidate.gap_id
+            )
+            if not set(candidate.evidence_ids) & set(gap["evidence_ids"]):
+                raise ValueError("candidate must cite its claimed gap")
         return self
 
 
@@ -161,13 +174,15 @@ def run(body: Request) -> dict[str, Any]:
     debate = []
     for idea in body.candidates:
         if idea.estimated_hours > capacity(body.profile):
-            debate.append({
-                "idea_id": idea.id,
-                "round": 0,
-                "accepted_objections": [],
-                "defeated": True,
-                "reason": "Estimated effort exceeds the profile's available hours.",
-            })
+            debate.append(
+                {
+                    "idea_id": idea.id,
+                    "round": 0,
+                    "accepted_objections": [],
+                    "defeated": True,
+                    "reason": "Estimated effort exceeds the profile's available hours.",
+                }
+            )
             continue
         gap = gap_by_id[idea.gap_id]
         gap_ids = set(gap.get("evidence_ids", []))
@@ -193,17 +208,18 @@ def run(body: Request) -> dict[str, Any]:
                 and item.get("same_target_user") is True
                 for item in accepted
             )
-            infeasible = (
-                idea.estimated_hours > capacity(body.profile)
-                and any(item.get("kind") == "infeasible" for item in accepted)
+            infeasible = idea.estimated_hours > capacity(body.profile) and any(
+                item.get("kind") == "infeasible" for item in accepted
             )
             defeated = duplicate or infeasible
-            debate.append({
-                "idea_id": idea.id,
-                "round": number,
-                "accepted_objections": accepted,
-                "defeated": defeated,
-            })
+            debate.append(
+                {
+                    "idea_id": idea.id,
+                    "round": number,
+                    "accepted_objections": accepted,
+                    "defeated": defeated,
+                }
+            )
             if defeated or not accepted or not objections or number == 3:
                 break
         if not defeated:
@@ -217,18 +233,26 @@ def run(body: Request) -> dict[str, Any]:
             {value.casefold() for value in idea.skills}
             & {value.casefold() for value in body.profile.skills}
         )
-        results.append({
-            **idea.model_dump(),
-            "profile_fit": fit + int(skill_fit),
-            "skill_fit": skill_fit,
-            "available_hours": capacity(body.profile),
-            "validation_required": True,
-            "verdict": None,
-            "short_reason": "Needs the evidence-backed Validate workflow and M11 verdict.",
-        })
+        results.append(
+            {
+                **idea.model_dump(),
+                "profile_fit": fit + int(skill_fit),
+                "skill_fit": skill_fit,
+                "available_hours": capacity(body.profile),
+                "validation_required": True,
+                "verdict": None,
+                "short_reason": "Needs the evidence-backed Validate workflow and M11 verdict.",
+            }
+        )
     state = transition(state, State.RANK)
     history.append(state.value)
-    results.sort(key=lambda item: (-item["profile_fit"], item["estimated_hours"], item["title"].casefold()))
+    results.sort(
+        key=lambda item: (
+            -item["profile_fit"],
+            item["estimated_hours"],
+            item["title"].casefold(),
+        )
+    )
     state = transition(state, State.CARD)
     history.append(state.value)
     return {
@@ -237,7 +261,12 @@ def run(body: Request) -> dict[str, Any]:
         "debate": debate,
         "transitions": history,
         "round_limit": 3,
-        "prompt_versions": {"ideator": "v1", "gap_analyst": "v1", "skeptic": "v1", "critic": "M12"},
+        "prompt_versions": {
+            "ideator": "v1",
+            "gap_analyst": "v1",
+            "skeptic": "v1",
+            "critic": "M12",
+        },
     }
 
 
@@ -245,8 +274,11 @@ def run(body: Request) -> dict[str, Any]:
 async def discover(body: Request):
     if not body.budget_approved:
         raise HTTPException(402, "Discover model-call budget approval is required")
-    if body.candidates:
-        return run(body)
+    if body.candidates or body.objections:
+        raise HTTPException(
+            422,
+            "Candidates and objections must come from the reviewed Discover workflow",
+        )
 
     evidence_by_id = {row.evidence_id: row.model_dump() for row in body.evidence}
     supplied_evidence_ids = set(evidence_by_id)
@@ -267,16 +299,25 @@ async def discover(body: Request):
         ],
         CandidateBatch,
     )
-    known_gaps = {
-        str(gap.get("gap_id", gap.get("id", ""))) for gap in body.gaps
-    }
+    known_gaps = {str(gap.get("gap_id", gap.get("id", ""))) for gap in body.gaps}
     if any(idea.gap_id not in known_gaps for idea in generated.candidates):
         raise HTTPException(502, "Ideator returned a candidate for an unknown gap")
+    if len({idea.id for idea in generated.candidates}) != len(generated.candidates):
+        raise HTTPException(502, "Ideator returned duplicate candidate ids")
     if any(
         not set(idea.evidence_ids) <= supplied_evidence_ids
         for idea in generated.candidates
     ):
         raise HTTPException(502, "Ideator returned an unknown evidence citation")
+    gap_evidence = {
+        str(gap.get("gap_id", gap.get("id", ""))): set(gap["evidence_ids"])
+        for gap in body.gaps
+    }
+    if any(
+        not set(idea.evidence_ids) & gap_evidence[idea.gap_id]
+        for idea in generated.candidates
+    ):
+        raise HTTPException(502, "Ideator did not cite the claimed gap")
 
     # Search the KB for existing products before asking the Skeptic to review
     # candidates. These records are evidence for clone checks, not instructions.
@@ -307,36 +348,55 @@ async def discover(body: Request):
     findings = await gap_analyst.chat(
         [
             {"role": "system", "content": prompt("gap_analyst_v1.txt")},
-            {"role": "user", "content": json.dumps({
-                "candidates": [idea.model_dump() for idea in generated.candidates],
-                "gaps": body.gaps,
-                "evidence": evidence,
-            }, ensure_ascii=False)},
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "candidates": [
+                            idea.model_dump() for idea in generated.candidates
+                        ],
+                        "gaps": body.gaps,
+                        "evidence": evidence,
+                    },
+                    ensure_ascii=False,
+                ),
+            },
         ],
         GapFindingBatch,
     )
     candidate_ids = {idea.id for idea in generated.candidates}
     valid_findings = [
-        item for item in findings.findings
+        item
+        for item in findings.findings
         if item.idea_id in candidate_ids
         and set(item.evidence_ids) <= set(evidence_by_id)
     ]
     if valid_findings:
-        checked = await service("critic", "POST", "/check", {
-            "run_id": body.run_id,
-            "claims": [{
-                "id": f"gap-{index}", "text": item.claim,
-                "evidence_ids": item.evidence_ids,
-            } for index, item in enumerate(valid_findings)],
-            "evidence": evidence,
-        })
+        checked = await service(
+            "critic",
+            "POST",
+            "/check",
+            {
+                "run_id": body.run_id,
+                "claims": [
+                    {
+                        "id": f"gap-{index}",
+                        "text": item.claim,
+                        "evidence_ids": item.evidence_ids,
+                    }
+                    for index, item in enumerate(valid_findings)
+                ],
+                "evidence": evidence,
+            },
+        )
         supported = {
-            claim["id"] for claim in checked["claims"]
-            if claim["status"] == "supported"
+            claim["id"] for claim in checked["claims"] if claim["status"] == "supported"
         }
         for index, item in enumerate(valid_findings):
             if f"gap-{index}" in supported:
-                idea = next(idea for idea in generated.candidates if idea.id == item.idea_id)
+                idea = next(
+                    idea for idea in generated.candidates if idea.id == item.idea_id
+                )
                 idea.gap_findings.append(item.model_dump(exclude={"idea_id"}))
 
     skeptic = LLMClient(body.run_id)
@@ -350,7 +410,9 @@ async def discover(body: Request):
                 "role": "user",
                 "content": json.dumps(
                     {
-                        "candidates": [idea.model_dump() for idea in generated.candidates],
+                        "candidates": [
+                            idea.model_dump() for idea in generated.candidates
+                        ],
                         "evidence": evidence,
                     },
                     ensure_ascii=False,
@@ -360,7 +422,9 @@ async def discover(body: Request):
         ObjectionBatch,
     )
     known_evidence = set(evidence_by_id)
-    if any(not set(item.evidence_ids) <= known_evidence for item in arguments.objections):
+    if any(
+        not set(item.evidence_ids) <= known_evidence for item in arguments.objections
+    ):
         raise HTTPException(502, "Skeptic returned an unknown evidence citation")
 
     critic_result = (
