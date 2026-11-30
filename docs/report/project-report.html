@@ -238,4 +238,13 @@
 <p>Registry versions and budget controls give the team a way to identify changes across runs. A nightly production trend needs successive runs on the same reviewed cases, deployment SHAs, timestamps, baseline metrics and observed changes. The report revision has no such series from Jenkins.</p>
 <p class="source">Run the report check from the project root: <code>python -m pytest --import-mode=importlib -q services/verdict/tests/test_engine.py services/agentops/tests/test_drift.py jobs/evaluation/test_behaviors.py</code>. Fixture: <code>eval/fixtures/baseline.json</code>. Replay: <code>docs/decisions/004-agentops-replay-boundary.md</code>.</p>
 </section>
+<section><div class="folio">CS4032 &middot; PROJECT REPORT &nbsp; / &nbsp; 8</div>
+<h2>Platform</h2>
+<p>GitHub Actions checks proposed changes. Jenkins defines checkout, build, registry push, Kubernetes deploy, smoke and nightly evaluation stages. Commit-specific images and rollout history allow a failed deployment to be traced and rolled back. The repository contains both the delivery definitions and a ledger for the missing live build records.</p>
+<p>Application Deployments and Services share a namespace with stateful data services. The gateway can scale using a HorizontalPodAutoscaler. NetworkPolicy permits DNS and internal service communication, and reserves internet egress for M5. On 29 November a single-server k3d deployment ran M11. An ordinary pod initially reached the test host before the controller installed its rules. Repeated probes after convergence showed ordinary traffic blocked and M5 traffic allowed.</p>
+<h3>How resource requests and limits are assessed</h3>
+<p>The lab recorded a node-wide observation of 858 MiB used on a 1 GiB node after the Verdict rollout. A single node sample cannot size individual containers. Gateway manifest values of 25m CPU / 64 MiB requested and 250m CPU / 256 MiB limited are initial settings. No per-container typical or peak series has been committed.</p>
+<p>The sampling procedure uses <code>scripts/measure_resources.ps1</code> to capture <code>kubectl top pods --containers</code> every 10 seconds for 10 minutes during Discover, several Validate runs and k6 traffic. Retain raw samples and workload details per container. Compare typical use to requests and peak use to limits. Repeat the scorer measurement under at least 50 score calls before proposing values.</p>
+<p class="source">Deployment: <code>Jenkinsfile</code> and <code>k8s/base/</code>. Cluster observations and outstanding workload measurements: <code>docs/evidence/phase0-5/k3d-2026-11-29.md</code> and <code>docs/evidence/phase10/README.md</code>.</p>
+</section>
 </body></html>
