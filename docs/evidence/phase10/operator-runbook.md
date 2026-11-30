@@ -65,3 +65,7 @@ Record the timer build number, selected last-green SHA, evaluator output, and ba
 ## 16. Capture resource samples
 
 Run `scripts/measure_resources.ps1` while the described workload is active. Keep raw samples and calculate typical and peak values from observations rather than copying manifest requests.
+
+## 17. Run the load profile
+
+Set `BASE_URL`, `VUS`, and `DURATION` for the lab target. The setup creates disposable accounts; note that cleanup policy before repeating a long series.
