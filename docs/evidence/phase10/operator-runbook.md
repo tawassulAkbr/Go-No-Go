@@ -21,3 +21,7 @@ Run `jenkins/run.ps1` from the repository root. If the named container already e
 ## 5. Finish Jenkins first boot
 
 Read the initial password from the running container, complete the setup wizard, and verify the Pipeline, Git, Credentials Binding, and Timestamper plugins.
+
+## 6. Store credentials safely
+
+Add `kubeconfig` as a Jenkins Secret file and repository access as the `github` credential. Never put either credential value in a Jenkinsfile, command line, or evidence screenshot.
