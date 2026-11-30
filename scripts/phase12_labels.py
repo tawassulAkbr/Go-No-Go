@@ -170,12 +170,14 @@ def read_resolutions(
     first: dict[str, dict[str, str]],
     second: dict[str, dict[str, str]],
 ) -> dict[str, dict[str, str]]:
+    if set(first) != set(second):
+        raise ValueError("both members must label the same idea IDs")
     disagreements = {
         idea_id
         for idea_id in first
         if first[idea_id]["verdict"] != second[idea_id]["verdict"]
     }
-    if not disagreements and path is None:
+    if not disagreements and (path is None or not path.exists()):
         return {}
     if path is None or not path.is_file():
         raise ValueError("joint resolution sheet is required for disagreements")

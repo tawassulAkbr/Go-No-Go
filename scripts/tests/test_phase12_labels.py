@@ -157,6 +157,7 @@ def test_resolutions_require_both_members_and_all_conflicts(tmp_path: Path):
         "a,p,PIVOT,Joint evidence review,m1+m2\n"
     )
     assert read_resolutions(path, first, second)["a"]["verdict"] == "PIVOT"
+    assert read_resolutions(tmp_path / "absent.csv", first, first) == {}
 
 
 def test_adjudicated_export_keeps_both_member_decisions(tmp_path: Path):
