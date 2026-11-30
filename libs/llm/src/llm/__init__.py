@@ -49,6 +49,7 @@ class LLMClient:
     async def chat(self, messages, schema=None):
         start = time.monotonic()
         error = None
+        response_record = None
         payload = {"run_id": self.run_id, "messages": messages, "max_tokens": 1400}
         if schema:
             payload["output_schema"] = schema.model_json_schema()
@@ -67,6 +68,7 @@ class LLMClient:
                     )
                     response.raise_for_status()
                     result = response.json()
+            response_record = result
             usage = result["usage"]
             self.model = result["model"]
             self.metrics.update(
@@ -90,8 +92,12 @@ class LLMClient:
                     "agent": "m5",
                     "kind": "llm_call",
                     "tool": "chat",
-                    "input": {"message_count": len(messages), "schema": bool(schema)},
+                    "input": {
+                        "messages": messages,
+                        "output_schema": schema.model_json_schema() if schema else None,
+                    },
                     "output": {
+                        "response": response_record,
                         "model": self.model,
                         "cache_hit": self.metrics["cache_hit"],
                     },
@@ -108,6 +114,10 @@ class LLMClient:
 
 
 async def service(name, method, path, body=None):
+    if os.getenv("TOOL_REPLAY_FILE"):
+        from .replay import replay_service_call
+
+        return replay_service_call(name, method, path, body)
     url = os.getenv(name.upper() + "_URL", f"http://{name}:8000") + path
     run_id = body.get("run_id") if isinstance(body, dict) else None
     start = time.monotonic()
@@ -127,10 +137,7 @@ async def service(name, method, path, body=None):
                     "agent": "service-client",
                     "kind": "tool_call",
                     "tool": f"{name}:{method.upper()} {path}",
-                    "input": {
-                        "keys": sorted(body) if isinstance(body, dict) else [],
-                        "status_code": result.status_code,
-                    },
+                    "input": {"body": body, "status_code": result.status_code},
                     "output": value,
                     "latency_ms": round(1000 * (time.monotonic() - start)),
                 }
@@ -143,7 +150,7 @@ async def service(name, method, path, body=None):
                     "agent": "service-client",
                     "kind": "tool_call",
                     "tool": f"{name}:{method.upper()} {path}",
-                    "input": {"keys": sorted(body) if isinstance(body, dict) else []},
+                    "input": {"body": body},
                     "latency_ms": round(1000 * (time.monotonic() - start)),
                     "error": type(exc).__name__,
                 }
