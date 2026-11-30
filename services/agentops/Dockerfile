@@ -11,6 +11,7 @@ FROM ${PYTHON_IMAGE}
 WORKDIR /app
 COPY --from=build /install /usr/local
 COPY services/agentops/src/ /app/src/
+ENV PYTHONPATH=/app/src
 USER 10001:10001
 EXPOSE 8000
 CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000"]

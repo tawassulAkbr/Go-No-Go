@@ -24,9 +24,10 @@ _pending: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=2048)
 _worker_lock = threading.Lock()
 _worker: threading.Thread | None = None
 _REDACT = re.compile(
-    r"password|secret|token|authorization|api.?key|credential|email|user_id|idea|description",
+    r"password|secret|token|authorization|api.?key|credential|email|user_id",
     re.I,
 )
+_EMAIL = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
 
 
 def _safe(value: Any, key: str = "", depth: int = 0) -> Any:
@@ -42,7 +43,7 @@ def _safe(value: Any, key: str = "", depth: int = 0) -> Any:
     if isinstance(value, (list, tuple)):
         return [_safe(item, key, depth + 1) for item in value[:50]]
     if isinstance(value, str):
-        return value[:2048]
+        return _EMAIL.sub("[REDACTED_EMAIL]", value)[:2048]
     if value is None or isinstance(value, (bool, int, float)):
         return value
     return str(value)[:256]
