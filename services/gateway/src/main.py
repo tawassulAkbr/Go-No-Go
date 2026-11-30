@@ -665,6 +665,61 @@ async def discover_ideas(
             "budget_approved": True,
         },
     )
+    validated = []
+    verdict_rank = {"GO": 0, "PIVOT": 1, "NO-GO": 2, "INSUFFICIENT_EVIDENCE": 3}
+    for candidate in result.get("results", []):
+        validation = await call_service(
+            ORCHESTRATOR_URL,
+            "POST",
+            "/validate",
+            json_body={
+                "user_id": user["id"],
+                "idea": f"{candidate['title']}: {candidate['description']}",
+                "audience": candidate["target_user"],
+                "stream": False,
+            },
+        )
+        if validation.get("state") == "needs_answer" and validation.get("run_id"):
+            validation = await call_service(
+                ORCHESTRATOR_URL,
+                "POST",
+                f"/runs/{validation['run_id']}/answer",
+                json_body={
+                    "user_id": user["id"],
+                    "answer": str(candidate["estimated_hours"]),
+                },
+            )
+        verdict = validation.get("verdict")
+        verdict_name = verdict.get("verdict") if isinstance(verdict, dict) else None
+        complete = validation.get("state") == "done" and isinstance(verdict, dict)
+        validated.append(
+            {
+                **candidate,
+                "idea_id": validation.get("idea_id"),
+                "validation_run_id": validation.get("run_id"),
+                "validation_required": not complete,
+                "verdict": verdict,
+                "short_reason": (
+                    verdict.get("reason")
+                    or verdict.get("summary")
+                    or verdict_name
+                    if complete
+                    else "Validation is waiting for required input or budget approval."
+                ),
+            }
+        )
+    validated.sort(
+        key=lambda item: (
+            verdict_rank.get(
+                str((item.get("verdict") or {}).get("verdict", "INSUFFICIENT_EVIDENCE")),
+                3,
+            ),
+            -float((item.get("verdict") or {}).get("score") or 0),
+            -float((item.get("verdict") or {}).get("confidence") or 0),
+            str(item["title"]).casefold(),
+        )
+    )
+    result["results"] = validated
     result.update({"run_id": run_id, "niche": selected["name"], "evidence": evidence})
     save_run_state(
         run_id,

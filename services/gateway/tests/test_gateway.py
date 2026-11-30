@@ -192,6 +192,49 @@ def test_authenticated_phase9_discover_uses_profile_snapshot_niche_and_gap_evide
     assert response.json()["niche"] == "Research Tools"
 
 
+def test_phase9_discover_validates_survivors_and_returns_rankable_verdicts(client, monkeypatch):
+    async def fake_call(_base, method, path, *, json_body=None, params=None):
+        if method == "GET" and path == "/users/student-1/profile":
+            return {"skills": ["python"], "hours_per_week": 5, "weeks_available": 8, "team_size": 1, "compute": "laptop", "goal": "portfolio"}
+        if method == "GET" and path == "/niches":
+            return {"niches": [{"id": "niche_1", "name": "Research Tools"}]}
+        if method == "GET" and path == "/gaps":
+            return {"gaps": [{"gap_id": "gap_1", "niche": "niche_1", "description": "Interview scheduling is difficult", "evidence_ids": ["card-1#c0"], "strength": 2}]}
+        if method == "POST" and path == "/discover":
+            return {"state": "ready_for_validation", "results": [{
+                "id": "candidate-1", "title": "Research Interview Planner",
+                "description": "Plan interviews for student researchers.",
+                "target_user": "Student researchers", "gap_id": "gap_1",
+                "evidence_ids": ["card-1#c0"], "estimated_hours": 20,
+                "skills": ["python"], "profile_fit": 2,
+                "validation_required": True,
+            }]}
+        if method == "POST" and path == "/validate":
+            assert json_body["stream"] is False
+            assert json_body["audience"] == "Student researchers"
+            return {"run_id": "validation-1", "state": "needs_answer"}
+        if method == "POST" and path == "/runs/validation-1/answer":
+            assert json_body["answer"] == "20"
+            return {"run_id": "validation-1", "idea_id": "idea-1", "state": "done", "verdict": {"verdict": "GO", "score": 75, "confidence": 0.8}}
+        raise AssertionError((method, path, params))
+
+    monkeypatch.setattr(gateway, "call_service", fake_call)
+    monkeypatch.setattr(gateway, "market_cards", lambda: [
+        {"id": "card-1", "text": "Research interviews are difficult", "url": "https://example.org/one", "name": "One"},
+    ])
+    token = gateway.issue_token({"id": "student-1", "email": "student@example.edu"})
+    response = client.post(
+        "/discover/ideas",
+        json={"niche": "research", "approve_budget": True},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200, response.text
+    candidate = response.json()["results"][0]
+    assert candidate["validation_required"] is False
+    assert candidate["idea_id"] == "idea-1"
+    assert candidate["verdict"]["verdict"] == "GO"
+
+
 def test_phase9_discover_requires_explicit_model_budget_approval(client):
     token = gateway.issue_token({"id": "student-1", "email": "student@example.edu"})
     response = client.post(
