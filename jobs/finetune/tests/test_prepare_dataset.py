@@ -47,6 +47,12 @@ def test_dataset_split_is_by_idea_and_checked_rows_are_test_only(tmp_path):
     manifest = prepare(annotations, labelled_ids, tmp_path / "out")
     assert len(manifest["train_idea_ids"]) >= 300
     assert not set(manifest["train_idea_ids"]) & set(manifest["test_idea_ids"])
+    validation = set(manifest["validation_idea_ids"])
+    assert validation
+    assert validation.isdisjoint(manifest["test_idea_ids"] + manifest["train_idea_ids"])
+    assert manifest["counts"]["validation_examples"] == len(
+        (tmp_path / "out/validation.jsonl").read_text().splitlines()
+    )
     assert len(manifest["counts"]["hand_checked_evaluation_ideas"]) == 60
     assert "idea_300" not in manifest["train_idea_ids"] + manifest["test_idea_ids"]
     train = [

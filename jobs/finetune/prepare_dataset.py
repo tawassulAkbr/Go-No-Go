@@ -264,10 +264,15 @@ def prepare(
     test_ids = checked_ids | set(
         remaining_ids[: max(0, desired_test_ideas - len(checked_ids))]
     )
+    fit_ids = [idea_id for idea_id in remaining_ids if idea_id not in test_ids]
+    validation_ids = set(fit_ids[:max(1, round(len(fit_ids) * 0.1))])
+    validation = [row for key in sorted(validation_ids) for row in by_idea[key]]
+    if not validation:
+        raise ValueError("need independent validation ideas for checkpoint selection")
     train = [
         example
         for idea_id, group in by_idea.items()
-        if idea_id not in test_ids
+        if idea_id not in test_ids and idea_id not in validation_ids
         for example in group
     ]
     test = [
@@ -283,7 +288,7 @@ def prepare(
             f"need at least 300 training examples after splitting; found {len(train)}"
         )
     output_dir.mkdir(parents=True, exist_ok=True)
-    for name, values in (("train.jsonl", train), ("test.jsonl", test)):
+    for name, values in (("train.jsonl", train), ("validation.jsonl", validation), ("test.jsonl", test)):
         (output_dir / name).write_text(
             "".join(json.dumps(v, ensure_ascii=False) + "\n" for v in values),
             encoding="utf-8",
@@ -302,10 +307,12 @@ def prepare(
         "seed": seed,
         "split_by": "idea_id",
         "train_idea_ids": sorted({x["idea_id"] for x in train}),
+        "validation_idea_ids": sorted(validation_ids),
         "test_idea_ids": sorted({x["idea_id"] for x in test}),
         "counts": {
             "eligible_examples": len(rows),
             "train_examples": len(train),
+            "validation_examples": len(validation),
             "test_examples": len(test),
             "hand_checked_examples": len(checked),
             "hand_checked_evaluation_ideas": sorted(checked_ids),
@@ -322,7 +329,7 @@ def prepare(
     report_lines = [
         "# Fine-tuning dataset report",
         "",
-        f"Eligible reviewed examples: {len(rows)}; train: {len(train)}; test: {len(test)}; hand-checked evaluation examples: {len(checked)}.",
+        f"Eligible reviewed examples: {len(rows)}; train: {len(train)}; validation: {len(validation)}; test: {len(test)}; hand-checked evaluation examples: {len(checked)}.",
         f"Split by idea ID with fixed seed `{seed}`. Reserved P12 IDs were excluded.",
         "",
         "## Dimension by rounded score level",

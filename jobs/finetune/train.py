@@ -33,15 +33,15 @@ def train(data_dir: Path, settings_path: Path, output_dir: Path) -> None:
     settings = json.loads(settings_path.read_text(encoding="utf-8"))
     if not torch.cuda.is_available():
         raise SystemExit("QLoRA training requires a Colab/Kaggle GPU runtime")
-    train_file, test_file = data_dir / "train.jsonl", data_dir / "test.jsonl"
-    if not train_file.exists() or not test_file.exists():
+    train_file, validation_file = data_dir / "train.jsonl", data_dir / "validation.jsonl"
+    if not train_file.exists() or not validation_file.exists():
         raise SystemExit(
-            "Run prepare_dataset.py and upload train.jsonl/test.jsonl first"
+            "Run prepare_dataset.py and upload train.jsonl/validation.jsonl first"
         )
     random.seed(settings["seed"])
     torch.manual_seed(settings["seed"])
     dataset = load_dataset(
-        "json", data_files={"train": str(train_file), "eval": str(test_file)}
+        "json", data_files={"train": str(train_file), "eval": str(validation_file)}
     )
     tokenizer = AutoTokenizer.from_pretrained(settings["base_model"])
     if tokenizer.pad_token is None:

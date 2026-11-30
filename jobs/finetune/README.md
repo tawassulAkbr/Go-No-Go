@@ -20,7 +20,7 @@ This command makes six hosted M5 calls per card. It writes only unchecked thin-e
 python jobs/finetune/prepare_dataset.py
 ```
 
-The builder validates every annotation and exported chat record with JSON Schema, requires 300 training examples after splitting, 60 hand-checked examples from both members, thin-evidence and contradictory cases, all six dimensions and rounded score levels 0–5, and separates data by idea ID with seed 2026. It writes `data/train.jsonl`, `data/test.jsonl`, and `data/manifest.json`. Checked examples are confined to the test split. The manifest includes dimension-by-score and hard-case count tables.
+The builder validates every annotation and exported chat record with JSON Schema, requires 300 training examples after splitting, 60 hand-checked examples from both members, thin-evidence and contradictory cases, all six dimensions and rounded score levels 0–5, and separates data by idea ID with seed 2026. It writes `data/train.jsonl`, `data/validation.jsonl`, `data/test.jsonl`, and `data/manifest.json`. The trainer selects checkpoints using 10% of the non-test ideas. The checked test ideas are reserved for the final comparison. Regenerate older two-file exports before training. The manifest includes dimension-by-score and hard-case count tables.
 
 ## 4. Train on Colab or Kaggle
 
