@@ -29,4 +29,10 @@ Optional Grafana: `helm repo add prometheus-community https://prometheus-communi
 
 **Screenshots:** a trace, the dashboard, a drift report. **Decision record #3** (e.g. *All LLM calls go through M5* or *Sensitivity moves the least-confident score*).
 
-The nightly Job and evaluation Docker image are now implemented. It expects the reviewed team cases in `eval-labels` and a previously measured `eval-baseline`; absent inputs fail closed. This only evaluates the deterministic M11 output. The full M13 behavior suite, replay, drift reports, dashboard and their runtime evidence remain open.
+## Implementation notes
+
+- `jobs/evaluation/run_eval.py` runs deterministic fixture cases when both reviewed label ConfigMaps are absent. Supplying only one of `eval-labels` and `eval-baseline` fails closed. In either mode, the evaluator checks the M11 accuracy baseline, required trace tools, evidence, budget usage, and recorded behavior cases.
+- The first registry commit records the current prompt and rubric hashes as the baseline. Later artifact versions require a passing evaluation result before they can be merged.
+- The Kubernetes Job writes timestamped result JSON to the `eval-results` PVC. Jenkins timer-triggered runs execute that Job; ordinary poll/SCM runs retain build, push, deploy and smoke stages.
+- Runtime screenshots and a measured team-label baseline still require a deployed cluster and member-reviewed labels. Do not interpret the checked-in one-case fixture baseline as a team accuracy claim.
+- Replay needs an explicit workflow command to execute against the recorded LLM and tool responses; see [Decision 004](../decisions/004-agentops-replay-boundary.md).
