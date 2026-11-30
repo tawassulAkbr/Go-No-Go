@@ -73,3 +73,7 @@ Set `BASE_URL`, `VUS`, and `DURATION` for the lab target. The setup creates disp
 ## 18. Verify autoscaling evidence
 
 Capture the gateway HPA before and during load, plus the final replica count and load summary. Record the active context and workload parameters.
+
+## 19. Verify egress policy evidence
+
+Run the network policy verifier in the k3d context. Record the ordinary pod denial and M5 tool-layer success; a manifest alone does not prove CNI enforcement.
