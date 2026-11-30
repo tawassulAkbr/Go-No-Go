@@ -25,6 +25,12 @@ RESOLUTION_COLUMNS = (*LABEL_COLUMNS, "resolved_by")
 VERDICTS = frozenset({"GO", "PIVOT", "NO-GO", "INSUFFICIENT_EVIDENCE"})
 
 
+def require_new_outputs(*paths: Path) -> None:
+    existing = [str(path) for path in paths if path.exists()]
+    if existing:
+        raise ValueError(f"refusing to overwrite existing files: {existing}")
+
+
 def read_reserved_ids(path: Path, minimum: int = 30) -> list[str]:
     if not path.is_file():
         raise ValueError(f"reserved ID file is missing: {path}")
@@ -63,6 +69,7 @@ def read_candidate_cases(path: Path, reserved_ids: list[str]) -> list[Candidate]
 
 
 def write_label_template(cases: list[Candidate], destination: Path) -> None:
+    require_new_outputs(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     with destination.open("w", encoding="utf-8", newline="") as output:
         writer = csv.DictWriter(output, fieldnames=LABEL_COLUMNS)
@@ -133,6 +140,7 @@ def write_disagreement_template(
     second: dict[str, dict[str, str]],
     destination: Path,
 ) -> int:
+    require_new_outputs(destination)
     if set(first) != set(second):
         raise ValueError("both members must label the same idea IDs")
     disagreements = [
@@ -204,6 +212,7 @@ def write_adjudicated_cases(
     destination: Path,
     provenance_path: Path,
 ) -> dict[str, object]:
+    require_new_outputs(destination, provenance_path)
     if set(first) != set(second) or set(first) != {
         case.evaluation.idea_id for case in cases
     }:

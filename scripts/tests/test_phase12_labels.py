@@ -201,3 +201,5 @@ def test_cli_creates_blank_sheet_for_thirty_reserved_cases(tmp_path: Path, monke
     main()
     with output.open(newline="", encoding="utf-8") as source:
         assert len(list(csv.DictReader(source))) == 30
+    with pytest.raises(ValueError, match="refusing to overwrite"):
+        main()
