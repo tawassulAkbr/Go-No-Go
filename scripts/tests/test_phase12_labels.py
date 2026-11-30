@@ -10,6 +10,7 @@ from scripts.phase12_labels import (
     read_member_labels,
     read_reserved_ids,
     write_label_template,
+    write_disagreement_template,
 )
 
 
@@ -106,3 +107,27 @@ def test_cohen_kappa_accounts_for_chance_agreement():
     assert cohen_kappa(first, first) == 1
     with pytest.raises(ValueError, match="same nonempty"):
         cohen_kappa(first, {"a": {"verdict": "GO"}})
+
+
+def test_disagreement_sheet_only_lists_conflicts(tmp_path: Path):
+    first = {
+        "a": {"profile_id": "p", "verdict": "GO"},
+        "b": {"profile_id": "p", "verdict": "NO-GO"},
+    }
+    second = {
+        "a": {"profile_id": "p", "verdict": "GO"},
+        "b": {"profile_id": "p", "verdict": "PIVOT"},
+    }
+    destination = tmp_path / "resolution.csv"
+    assert write_disagreement_template(first, second, destination) == 1
+    with destination.open(newline="", encoding="utf-8") as source:
+        rows = list(csv.DictReader(source))
+    assert rows == [
+        {
+            "idea_id": "b",
+            "profile_id": "p",
+            "verdict": "",
+            "rationale": "",
+            "resolved_by": "",
+        }
+    ]

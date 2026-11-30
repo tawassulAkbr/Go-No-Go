@@ -20,6 +20,7 @@ class Candidate(BaseModel):
 
 
 LABEL_COLUMNS = ("idea_id", "profile_id", "verdict", "rationale")
+RESOLUTION_COLUMNS = (*LABEL_COLUMNS, "resolved_by")
 VERDICTS = frozenset({"GO", "PIVOT", "NO-GO", "INSUFFICIENT_EVIDENCE"})
 
 
@@ -124,3 +125,32 @@ def cohen_kappa(first: dict[str, dict[str, str]], second: dict[str, dict[str, st
     if chance == 1:
         return 1.0 if observed == 1 else 0.0
     return (observed - chance) / (1 - chance)
+
+
+def write_disagreement_template(
+    first: dict[str, dict[str, str]],
+    second: dict[str, dict[str, str]],
+    destination: Path,
+) -> int:
+    if set(first) != set(second):
+        raise ValueError("both members must label the same idea IDs")
+    disagreements = [
+        idea_id
+        for idea_id in sorted(first)
+        if first[idea_id]["verdict"] != second[idea_id]["verdict"]
+    ]
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with destination.open("w", encoding="utf-8", newline="") as output:
+        writer = csv.DictWriter(output, fieldnames=RESOLUTION_COLUMNS)
+        writer.writeheader()
+        for idea_id in disagreements:
+            writer.writerow(
+                {
+                    "idea_id": idea_id,
+                    "profile_id": first[idea_id]["profile_id"],
+                    "verdict": "",
+                    "rationale": "",
+                    "resolved_by": "",
+                }
+            )
+    return len(disagreements)
