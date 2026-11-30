@@ -141,6 +141,10 @@ def import_rows(
 
     if len({name for item in output for name in item["reviewers"]}) < 2:
         raise ValueError("Judgments must include both team members")
+    if len({item["query"] for item in output}) != len(output):
+        raise ValueError("Human query rewrites must be unique")
+    if len(output) >= 20 and len({item["query_author"] for item in output}) < 2:
+        raise ValueError("Both team members must author queries")
     return output
 
 
