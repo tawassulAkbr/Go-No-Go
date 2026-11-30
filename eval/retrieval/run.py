@@ -27,7 +27,16 @@ def load_queries(path: Path = QUERIES) -> list[dict]:
             raise ValueError("All queries require verified, non-empty relevance labels")
         if not item.get("reviewers"):
             raise ValueError("Each query needs a named human reviewer")
-    if len({name for item in queries for name in item["reviewers"]}) < 2:
+        reviewers = item["reviewers"]
+        if not isinstance(reviewers, list) or not all(isinstance(name, str) and name.strip() for name in reviewers):
+            raise ValueError("Reviewer names must be a list")
+        if item.get("query_author") not in reviewers:
+            raise ValueError("Each query needs an attributed author")
+    if len({item["query"].strip().casefold() for item in queries}) != len(queries):
+        raise ValueError("Duplicate query in evaluation set")
+    if len({item["query_author"].strip().casefold() for item in queries}) < 2:
+        raise ValueError("Both team members must author queries")
+    if len({name.strip().casefold() for item in queries for name in item["reviewers"]}) < 2:
         raise ValueError("Both team members must contribute relevance judgments")
     return queries
 
@@ -93,7 +102,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--write-baseline", action="store_true")
     args = parser.parse_args()
-    report = evaluate(build_index(), load_queries())
+    queries = load_queries()
+    report = evaluate(build_index(), queries)
     if args.write_baseline:
         BASELINE.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     else:
