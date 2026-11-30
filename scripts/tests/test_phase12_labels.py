@@ -12,6 +12,7 @@ from scripts.phase12_labels import (
     read_reserved_ids,
     write_label_template,
     write_disagreement_template,
+    write_adjudicated_cases,
 )
 
 
@@ -154,3 +155,22 @@ def test_resolutions_require_both_members_and_all_conflicts(tmp_path: Path):
         "a,p,PIVOT,Joint evidence review,m1+m2\n"
     )
     assert read_resolutions(path, first, second)["a"]["verdict"] == "PIVOT"
+
+
+def test_adjudicated_export_keeps_both_member_decisions(tmp_path: Path):
+    fixture = json.loads(Path("eval/fixtures/labelled.jsonl").read_text())
+    for key in ("expected_verdict", "required_tools", "budget_used"):
+        fixture.pop(key)
+    candidate_path = tmp_path / "candidates.jsonl"
+    candidate_path.write_text(json.dumps(fixture) + "\n")
+    cases = read_candidate_cases(candidate_path, [fixture["evaluation"]["idea_id"]])
+    idea_id = cases[0].evaluation.idea_id
+    first = {idea_id: {"profile_id": "agentops-fixture", "verdict": "GO", "rationale": "m1 review"}}
+    second = {idea_id: {"profile_id": "agentops-fixture", "verdict": "NO-GO", "rationale": "m2 review"}}
+    resolutions = {idea_id: {"verdict": "PIVOT", "rationale": "Joint review", "resolved_by": "m1+m2"}}
+    output = tmp_path / "labelled.jsonl"
+    provenance = tmp_path / "provenance.json"
+    summary = write_adjudicated_cases(cases, first, second, resolutions, output, provenance)
+    assert summary == {"cases": 1, "disagreements": 1, "cohen_kappa": 0.0}
+    assert json.loads(output.read_text())["expected_verdict"] == "PIVOT"
+    assert json.loads(provenance.read_text())[0]["member_2"]["rationale"] == "m2 review"
