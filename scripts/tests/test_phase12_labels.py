@@ -1,11 +1,13 @@
 import csv
 import json
+import sys
 from pathlib import Path
 
 import pytest
 
 from scripts.phase12_labels import (
     cohen_kappa,
+    main,
     read_candidate_cases,
     read_member_labels,
     read_resolutions,
@@ -174,3 +176,28 @@ def test_adjudicated_export_keeps_both_member_decisions(tmp_path: Path):
     assert summary == {"cases": 1, "disagreements": 1, "cohen_kappa": 0.0}
     assert json.loads(output.read_text())["expected_verdict"] == "PIVOT"
     assert json.loads(provenance.read_text())[0]["member_2"]["rationale"] == "m2 review"
+
+
+def test_cli_creates_blank_sheet_for_thirty_reserved_cases(tmp_path: Path, monkeypatch):
+    fixture = json.loads(Path("eval/fixtures/labelled.jsonl").read_text())
+    for key in ("expected_verdict", "required_tools", "budget_used"):
+        fixture.pop(key)
+    rows = []
+    for index in range(30):
+        row = json.loads(json.dumps(fixture))
+        row["case_id"] = f"case-{index}"
+        row["evaluation"]["idea_id"] = f"idea-{index}"
+        rows.append(row)
+    ids = tmp_path / "ids.txt"
+    ids.write_text("\n".join(row["evaluation"]["idea_id"] for row in rows))
+    candidates = tmp_path / "candidates.jsonl"
+    candidates.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    output = tmp_path / "labels_m1.csv"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["phase12_labels", "template", "--ids", str(ids), "--candidates", str(candidates), "--output", str(output)],
+    )
+    main()
+    with output.open(newline="", encoding="utf-8") as source:
+        assert len(list(csv.DictReader(source))) == 30
