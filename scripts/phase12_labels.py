@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+from collections import Counter
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -108,3 +109,18 @@ def read_member_labels(path: Path, cases: list[Candidate]) -> dict[str, dict[str
     if missing:
         raise ValueError(f"{path}: missing labels for {missing}")
     return labels
+
+
+def cohen_kappa(first: dict[str, dict[str, str]], second: dict[str, dict[str, str]]) -> float:
+    if not first or set(first) != set(second):
+        raise ValueError("kappa requires the same nonempty idea IDs from both members")
+    n = len(first)
+    observed = sum(first[key]["verdict"] == second[key]["verdict"] for key in first) / n
+    first_counts = Counter(row["verdict"] for row in first.values())
+    second_counts = Counter(row["verdict"] for row in second.values())
+    chance = sum(
+        first_counts[label] * second_counts[label] for label in VERDICTS
+    ) / (n * n)
+    if chance == 1:
+        return 1.0 if observed == 1 else 0.0
+    return (observed - chance) / (1 - chance)
