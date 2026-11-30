@@ -183,6 +183,8 @@ spec:
         - configMapRef: { name: platform-config }
         - configMapRef: { name: rubric-versions }
         ports: [{ containerPort: 8000 }]
+        volumeMounts:
+        - { name: budgets, mountPath: /app/config/budgets.yaml, subPath: budgets.yaml, readOnly: true }
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
           initialDelaySeconds: 2
@@ -197,8 +199,6 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
-        volumeMounts:
-        - { name: budgets, mountPath: /app/config/budgets.yaml, subPath: budgets.yaml, readOnly: true }
       volumes:
       - name: budgets
         configMap: { name: budgets, items: [{ key: budgets.yaml, path: budgets.yaml }] }
@@ -289,6 +289,8 @@ spec:
         - secretRef: { name: api-keys, optional: true }
         - secretRef: { name: llm-pricing, optional: true }
         ports: [{ containerPort: 8000 }]
+        volumeMounts:
+        - { name: budgets, mountPath: /app/config/budgets.yaml, subPath: budgets.yaml, readOnly: true }
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
           initialDelaySeconds: 2
@@ -303,8 +305,6 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
-        volumeMounts:
-        - { name: budgets, mountPath: /app/config/budgets.yaml, subPath: budgets.yaml, readOnly: true }
       volumes:
       - name: budgets
         configMap: { name: budgets, items: [{ key: budgets.yaml, path: budgets.yaml }] }
@@ -540,6 +540,7 @@ spec:
           httpGet: { path: /ready, port: 8000 }
           initialDelaySeconds: 2
           periodSeconds: 5
+          timeoutSeconds: 12
         livenessProbe:
           httpGet: { path: /health, port: 8000 }
           initialDelaySeconds: 5
@@ -558,6 +559,19 @@ spec:
         - { name: OLLAMA_MODELS, value: /models/ollama }
         - { name: HOME, value: /models }
         ports: [{ containerPort: 11434 }]
+        startupProbe:
+          httpGet: { path: /api/version, port: 11434 }
+          periodSeconds: 5
+          failureThreshold: 30
+        readinessProbe:
+          httpGet: { path: /api/tags, port: 11434 }
+          periodSeconds: 10
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet: { path: /api/version, port: 11434 }
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
         volumeMounts:
         - { name: scorer-model, mountPath: /models }
         resources:
@@ -693,14 +707,18 @@ spec:
   template:
     metadata: { labels: { app: agentops } }
     spec:
-      securityContext: { runAsNonRoot: true }
+      securityContext: { runAsNonRoot: true, fsGroup: 10001 }
       containers:
       - name: agentops
         image: k3d-idea-registry:5001/agentops:0000000
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        env:
+        - { name: AGENTOPS_DATA_DIR, value: /data/agentops }
         ports: [{ containerPort: 8000 }]
+        volumeMounts:
+        - { name: trace-data, mountPath: /data }
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
           initialDelaySeconds: 2
@@ -715,6 +733,9 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
+      volumes:
+      - name: trace-data
+        persistentVolumeClaim: { claimName: agentops-data }
 ---
 apiVersion: v1
 kind: Service
