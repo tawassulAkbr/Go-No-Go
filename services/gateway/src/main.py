@@ -1005,6 +1005,11 @@ async def challenge(
         ),
         {},
     )
+    if score.get("abstained") or not score.get("evidence_ids"):
+        return {
+            "status": "insufficient_evidence",
+            "message": "This dimension has no cited evidence to challenge.",
+        }
     claim = {
         "id": str(uuid4()),
         "text": body.claim,

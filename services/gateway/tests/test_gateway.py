@@ -286,3 +286,27 @@ def test_whatif_proposal_can_be_applied_as_a_revalidated_version(client, monkeyp
     assert response.json()["applied"] is True
     assert response.json()["version"] == 2
 
+
+def test_challenge_on_abstained_dimension_returns_missing_evidence(client, monkeypatch):
+    async def fake_call(_base, method, path, *, json_body=None, params=None):
+        if method == "GET" and path == "/users/student-1/ideas/idea-1/versions":
+            return [{"idea_id": "idea-1", "version": 1, "body": {"run_id": "run-1"}}]
+        raise AssertionError((method, path, json_body, params))
+
+    monkeypatch.setattr(gateway, "call_service", fake_call)
+    gateway.save_run_state("run-1", {
+        "run_id": "run-1", "user_id": "student-1", "phase": "CARD",
+        "results": [], "evaluation": {"scores": [{
+            "dimension": "demand_pain", "evidence_ids": [], "abstained": True,
+        }]},
+    })
+    token = gateway.issue_token({"id": "student-1", "email": "student@example.edu"})
+    response = client.post(
+        "/ideas/idea-1/challenge",
+        json={"dimension": "demand_pain", "claim": "The demand score has no evidence."},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "insufficient_evidence"
+    assert "no cited evidence" in response.json()["message"].lower()
+
