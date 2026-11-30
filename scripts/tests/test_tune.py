@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.tune import read_reviewed_cases
+from scripts.tune import read_reviewed_cases, stratified_holdout
 
 
 def make_cases(tmp_path: Path, count: int = 30) -> Path:
@@ -32,3 +32,16 @@ def test_tuning_reader_requires_thirty_unique_ideas_and_four_outcomes(tmp_path: 
     path.write_text(path.read_text() + json.dumps(duplicate) + "\n")
     with pytest.raises(ValueError, match="one reviewed profile per idea"):
         read_reviewed_cases(path)
+
+
+def test_stratified_holdout_is_reproducible_and_preserves_classes(tmp_path: Path):
+    cases = read_reviewed_cases(make_cases(tmp_path))
+    train, holdout = stratified_holdout(cases)
+    again_train, again_holdout = stratified_holdout(list(reversed(cases)))
+    assert {case.case_id for case in train} == {case.case_id for case in again_train}
+    assert {case.case_id for case in holdout} == {case.case_id for case in again_holdout}
+    assert not {case.case_id for case in train} & {case.case_id for case in holdout}
+    assert {case.expected_verdict for case in holdout} == {
+        "GO", "PIVOT", "NO-GO", "INSUFFICIENT_EVIDENCE"
+    }
+    assert 0.2 <= len(holdout) / len(cases) <= 0.4
