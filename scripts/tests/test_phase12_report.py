@@ -1,9 +1,11 @@
 import json
 import hashlib
+from pathlib import Path
 
 import pytest
 
 from scripts.phase12_report import (
+    apply_reviewed_config,
     plot_confusion,
     read_proposal,
     read_team_approval,
@@ -77,3 +79,27 @@ def test_approval_is_bound_to_exact_proposal_and_both_members(tmp_path):
     approval.write_text(json.dumps(row))
     with pytest.raises(ValueError, match="different proposal"):
         read_team_approval(approval, source)
+
+
+def test_config_adoption_requires_new_version_and_safe_holdout(tmp_path):
+    config = tmp_path / "verdict.yaml"
+    config.write_text(Path("k8s/base/config/verdict.yaml").read_text())
+    report = proposal()
+    with pytest.raises(ValueError, match="new version"):
+        apply_reviewed_config(report, {}, config, load_config().version)
+    report["holdout_regressed"] = True
+    with pytest.raises(ValueError, match="safety regressed"):
+        apply_reviewed_config(report, {}, config, "w3")
+    report["holdout_regressed"] = False
+    apply_reviewed_config(report, {}, config, "w3")
+    assert load_config(config).version == "w3"
+
+
+def test_weight_change_needs_written_reason(tmp_path):
+    config = tmp_path / "verdict.yaml"
+    config.write_text(Path("k8s/base/config/verdict.yaml").read_text())
+    report = proposal()
+    report["proposal"]["weights"]["startup"]["demand_pain"] += 5
+    report["proposal"]["weights"]["startup"]["competition"] -= 5
+    with pytest.raises(ValueError, match="documented rationale"):
+        apply_reviewed_config(report, {"weight_rationale": None}, config, "w3")
