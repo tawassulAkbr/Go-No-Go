@@ -7,6 +7,7 @@ resources:
 - stateful.yaml
 - scorer-model-pvc.yaml
 - agentops-pvc.yaml
+- eval-results-pvc.yaml
 - ingress.yaml
 - networkpolicy.yaml
 - gateway-hpa.yaml
@@ -36,6 +37,7 @@ configMapGenerator:
   - LLM_PROVIDER_ORDER=ollama,openai,xai
   - TRACE_URL=http://agentops:8000/trace
   - AGENTOPS_URL=http://agentops:8000
+  - CRITIC_URL=http://critic:8000
 - name: rubric-versions
   literals:
   - RUBRIC_VERSION=v1

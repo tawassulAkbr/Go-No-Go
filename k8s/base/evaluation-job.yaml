@@ -13,6 +13,9 @@ spec:
       restartPolicy: Never
       securityContext:
         runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
         seccompProfile: { type: RuntimeDefault }
       containers:
       - name: evaluation
@@ -21,8 +24,21 @@ spec:
         env:
         - { name: VERDICT_URL, value: http://verdict:8000/verdict }
         - { name: EVAL_MAX_ACCURACY_DROP, value: "0.02" }
+        - { name: EVAL_FIXTURES, value: /app/eval/fixtures }
+        - { name: EVAL_BEHAVIORS, value: /app/eval/fixtures/behaviors.jsonl }
+        - { name: EVAL_RESULTS_DIR, value: /results }
+        - { name: EVAL_CASES, value: /data/labelled.jsonl }
+        - { name: EVAL_BASELINE, value: /data/baseline.json }
+        - { name: BUDGETS_PATH, value: /app/config/budgets.yaml }
+        - { name: PROMPT_REGISTRY, value: /app/config/prompt_registry.json }
+        - { name: LLM_MODE, value: replay }
+        - { name: LLM_CASSETTES, value: /tmp/llm-cassettes }
+        envFrom:
+        - configMapRef: { name: platform-config }
         volumeMounts:
         - { name: eval-data, mountPath: /data, readOnly: true }
+        - { name: eval-results, mountPath: /results }
+        - { name: tmp, mountPath: /tmp }
         resources:
           requests: { cpu: 100m, memory: 128Mi }
           limits: { cpu: 500m, memory: 512Mi }
@@ -42,3 +58,8 @@ spec:
               name: eval-baseline
               optional: true
               items: [{ key: baseline.json, path: baseline.json }]
+      - name: eval-results
+        persistentVolumeClaim:
+          claimName: eval-results
+      - name: tmp
+        emptyDir: { medium: Memory, sizeLimit: 64Mi }
