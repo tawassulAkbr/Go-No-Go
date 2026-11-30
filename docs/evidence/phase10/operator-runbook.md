@@ -77,3 +77,7 @@ Capture the gateway HPA before and during load, plus the final replica count and
 ## 19. Verify egress policy evidence
 
 Run the network policy verifier in the k3d context. Record the ordinary pod denial and M5 tool-layer success; a manifest alone does not prove CNI enforcement.
+
+## 20. Name evidence artifacts
+
+Use filenames that include the date, branch, short SHA, and requirement (for example `2026-11-30-phase10-<sha>-jenkins-green.png`). Redact all secrets before saving.
