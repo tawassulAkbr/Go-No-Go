@@ -1,0 +1,36 @@
+import json
+
+import pytest
+
+from scripts.phase12_report import read_proposal
+from services.verdict.src.engine import load_config
+
+
+def proposal():
+    matrix = {"GO": {"GO": 1}}
+    metrics = {"cases": 1, "confusion_matrix": matrix, "false_go_on_no_go": 0, "objective": 1.0}
+    return {
+        "baseline_version": load_config().version,
+        "baseline_holdout": metrics,
+        "proposal_holdout": metrics,
+        "proposal": load_config().model_dump(mode="json"),
+        "train_idea_ids": ["train-1"],
+        "holdout_idea_ids": ["holdout-1"],
+        "holdout_regressed": False,
+    }
+
+
+def test_proposal_reader_rejects_overlap_and_incomplete_metrics(tmp_path):
+    path = tmp_path / "proposal.json"
+    path.write_text(json.dumps(proposal()))
+    assert read_proposal(path)["baseline_version"] == load_config().version
+    value = proposal()
+    value["train_idea_ids"] = ["holdout-1"]
+    path.write_text(json.dumps(value))
+    with pytest.raises(ValueError, match="overlapping"):
+        read_proposal(path)
+    value = proposal()
+    value["proposal_holdout"].pop("confusion_matrix")
+    path.write_text(json.dumps(value))
+    with pytest.raises(ValueError, match="incomplete"):
+        read_proposal(path)
