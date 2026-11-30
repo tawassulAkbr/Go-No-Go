@@ -50,6 +50,7 @@ def harness(monkeypatch):
         timeout=False,
         approvals=[],
         search_error=False,
+        critic_partial=False,
     )
     monkeypatch.setenv("LLM_MODE", "replay")
     monkeypatch.setenv("LLM_CASSETTES", str(HERE / "cassettes"))
@@ -93,6 +94,8 @@ def harness(monkeypatch):
             h.score_calls.append(body["group"])
             if h.timeout and body["group"] == "risk":
                 raise httpx.ReadTimeout("scorer timed out")
+        if name == "critic" and path == "/check" and h.critic_partial:
+            return {"claims": []}
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=apps[name], raise_app_exceptions=False),
             base_url="http://internal",
@@ -124,6 +127,9 @@ async def test_complete_replay_and_poison(harness):
     assert poisoned["results"] == EVIDENCE
     assert clean["verdict"]["sensitivity"]["runs"] > 0
     assert len(harness.score_calls) == 8
+    events = await workflow.redis.xrange(f"run:{clean['run_id']}:events")
+    assert any(row["event"] == "critic_review" for _, row in events)
+    assert all(row["event"] != "skeptic" for _, row in events)
     cached = await workflow.resume(
         clean["run_id"], "recompute", workflow.Resume(user_id="student")
     )
@@ -209,3 +215,11 @@ async def test_unretrieved_claim_removed(harness):
         )
     )
     assert result["claims"][0]["status"] == "not_supported"
+
+
+@pytest.mark.asyncio
+async def test_partial_critic_response_abstains_instead_of_crashing(harness):
+    harness.critic_partial = True
+    result = await start()
+    assert result["phase"] == "CARD"
+    assert all(score["abstained"] for score in result["verdict"]["scores"])

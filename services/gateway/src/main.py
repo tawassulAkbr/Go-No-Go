@@ -1045,7 +1045,8 @@ async def challenge(
         os.getenv("CRITIC_URL", "http://critic:8000"),
         "POST",
         "/check",
-        json_body={"run_id": run_id, "claims": [claim], "evidence": rows},
+        json_body={"run_id": run_id, "claims": [claim], "evidence": rows,
+                   "require_objection": True},
     )
     reviewed = result["claims"][0]
     response = {**reviewed, "message": reviewed["reason"]}
