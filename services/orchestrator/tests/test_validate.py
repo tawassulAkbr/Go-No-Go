@@ -163,9 +163,9 @@ async def test_scorer_timeout_retries_then_abstains(harness):
     harness.timeout = True
     s = await start()
     assert harness.score_calls.count("risk") == 2
-    assert next(r for r in s["verdict"]["scores"] if r["dimension"] == "risk")[
-        "abstained"
-    ]
+    risk = next(r for r in s["verdict"]["scores"] if r["dimension"] == "risk")
+    assert risk["abstained"]
+    assert "scoring service unavailable" in risk["reason"].lower()
 
 
 @pytest.mark.asyncio
