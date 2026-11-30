@@ -105,4 +105,8 @@ def service_metrics(samples: list[tuple[str, dict[str, str], float]]) -> dict[st
 
 
 async def dashboard_data(store: TraceStore) -> dict[str, Any]:
-    return {**trace_metrics(store), **service_metrics(await scrape_metrics())}
+    return {
+        **trace_metrics(store),
+        **service_metrics(await scrape_metrics()),
+        "latest_drift": store.latest_drift(),
+    }
