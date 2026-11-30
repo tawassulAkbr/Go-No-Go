@@ -29,3 +29,7 @@ Add `kubeconfig` as a Jenkins Secret file and repository access as the `github` 
 ## 7. Configure the pipeline job
 
 Use Pipeline script from SCM, point it to this repository and `Jenkinsfile`, and confirm the job checks out the intended source branch before enabling automatic triggers.
+
+## 8. Check scheduled runs
+
+The two-minute SCM poll handles source changes. A timer-triggered build is reserved for nightly evaluation and skips image build, push, and deployment.
