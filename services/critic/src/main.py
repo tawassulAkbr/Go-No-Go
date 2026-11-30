@@ -1,6 +1,6 @@
 import json
 from platform_stub import create_app
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from prometheus_client import Counter
 from llm import LLMClient, suspicious, service, upstream_errors
 
@@ -23,15 +23,28 @@ async def rail(body: Rail):
 
 
 class Claim(BaseModel):
-    id: str
-    text: str
-    evidence_ids: list[str] = Field(min_length=1)
+    id: str = Field(min_length=1, max_length=128)
+    text: str = Field(min_length=8, max_length=1000)
+    evidence_ids: list[str] = Field(min_length=1, max_length=20)
+
+
+class Evidence(BaseModel):
+    evidence_id: str = Field(min_length=1, max_length=200)
+    quote: str = Field(min_length=1, max_length=4000)
 
 
 class Check(BaseModel):
-    run_id: str
-    claims: list[Claim]
-    evidence: list[dict]
+    run_id: str = Field(min_length=1, max_length=128)
+    claims: list[Claim] = Field(max_length=25)
+    evidence: list[Evidence] = Field(max_length=300)
+
+    @model_validator(mode="after")
+    def unique_ids(self):
+        if len({claim.id for claim in self.claims}) != len(self.claims):
+            raise ValueError("claim ids must be unique")
+        if len({row.evidence_id for row in self.evidence}) != len(self.evidence):
+            raise ValueError("evidence ids must be unique")
+        return self
 
 
 class Judgment(BaseModel):
@@ -44,9 +57,9 @@ class Judgment(BaseModel):
 @app.post("/check")
 async def check(body: Check):
     trusted = {
-        e["evidence_id"]: e["quote"]
+        e.evidence_id: e.quote
         for e in body.evidence
-        if not suspicious(e["quote"])
+        if not suspicious(e.quote)
     }
     results = []
     for c in body.claims:
