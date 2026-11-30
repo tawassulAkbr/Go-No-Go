@@ -17,3 +17,7 @@ Use `localhost:5001` from the host Docker daemon for image pushes. Use `k3d-idea
 ## 4. Start Jenkins once
 
 Run `jenkins/run.ps1` from the repository root. If the named container already exists, inspect it instead of deleting its Jenkins home volume.
+
+## 5. Finish Jenkins first boot
+
+Read the initial password from the running container, complete the setup wizard, and verify the Pipeline, Git, Credentials Binding, and Timestamper plugins.
