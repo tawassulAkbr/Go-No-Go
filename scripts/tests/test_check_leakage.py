@@ -4,6 +4,7 @@ import pytest
 
 from scripts.check_leakage import (
     check_leakage,
+    check_manifest,
     read_labelled_ids,
     read_reserved_ids,
     read_training_ids,
@@ -55,3 +56,20 @@ def test_leakage_guard_rejects_training_on_human_verdict_ideas():
     check_leakage({"heldout-1"}, {"train-1"})
     with pytest.raises(ValueError, match="Phase 12 leakage"):
         check_leakage({"heldout-1"}, {"train-1", "heldout-1"})
+
+
+def test_manifest_must_match_train_file_and_exclude_verdict_ideas(tmp_path):
+    path = tmp_path / "manifest.json"
+    manifest = {
+        "split_by": "idea_id",
+        "train_idea_ids": ["train-1"],
+        "test_idea_ids": ["test-1"],
+    }
+    path.write_text(json.dumps(manifest))
+    check_manifest(path, {"heldout-1"}, {"train-1"})
+    with pytest.raises(ValueError, match="differ from train"):
+        check_manifest(path, {"heldout-1"}, {"train-2"})
+    manifest["test_idea_ids"] = ["heldout-1"]
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="excluded"):
+        check_manifest(path, {"heldout-1"}, {"train-1"})

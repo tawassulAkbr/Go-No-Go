@@ -80,3 +80,23 @@ def check_leakage(labelled_ids: set[str], train_ids: set[str]) -> None:
             f"Phase 12 leakage: {len(overlap)} labelled ideas in train: "
             f"{sorted(overlap)[:10]}"
         )
+
+
+def check_manifest(path: Path, labelled_ids: set[str], train_ids: set[str]) -> None:
+    if not path.is_file():
+        raise ValueError(f"fine-tuning manifest is missing: {path}")
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if manifest.get("split_by") != "idea_id":
+        raise ValueError("fine-tuning manifest must split by idea_id")
+    listed_train = manifest.get("train_idea_ids")
+    listed_test = manifest.get("test_idea_ids")
+    if not isinstance(listed_train, list) or not isinstance(listed_test, list):
+        raise ValueError("fine-tuning manifest must list train and test idea IDs")
+    if len(listed_train) != len(set(listed_train)) or len(listed_test) != len(set(listed_test)):
+        raise ValueError("fine-tuning manifest contains duplicate idea IDs")
+    if set(listed_train) != train_ids:
+        raise ValueError("fine-tuning manifest train IDs differ from train.jsonl")
+    if set(listed_train) & set(listed_test):
+        raise ValueError("fine-tuning manifest leaks ideas between train and test")
+    if labelled_ids & (set(listed_train) | set(listed_test)):
+        raise ValueError("Phase 12 ideas must be excluded from all model-development splits")
