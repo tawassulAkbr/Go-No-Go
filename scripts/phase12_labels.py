@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 from collections import Counter
@@ -249,3 +250,38 @@ def write_adjudicated_cases(
         "disagreements": len(expected_conflicts),
         "cohen_kappa": cohen_kappa(first, second),
     }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("template", "disagreements", "export"))
+    parser.add_argument("--ids", type=Path, default=Path("eval/labelled/ids.txt"))
+    parser.add_argument("--candidates", type=Path, default=Path("eval/labelled/candidates.jsonl"))
+    parser.add_argument("--m1", type=Path, default=Path("eval/labelled/labels_m1.csv"))
+    parser.add_argument("--m2", type=Path, default=Path("eval/labelled/labels_m2.csv"))
+    parser.add_argument("--resolutions", type=Path, default=Path("eval/labelled/resolutions.csv"))
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--provenance", type=Path)
+    args = parser.parse_args()
+    ids = read_reserved_ids(args.ids)
+    cases = read_candidate_cases(args.candidates, ids)
+    if args.action == "template":
+        write_label_template(cases, args.output)
+        return
+    first = read_member_labels(args.m1, cases)
+    second = read_member_labels(args.m2, cases)
+    if args.action == "disagreements":
+        count = write_disagreement_template(first, second, args.output)
+        print(f"disagreements={count} kappa={cohen_kappa(first, second):.4f}")
+        return
+    resolutions = read_resolutions(args.resolutions, first, second)
+    if args.provenance is None:
+        parser.error("--provenance is required for export")
+    result = write_adjudicated_cases(
+        cases, first, second, resolutions, args.output, args.provenance
+    )
+    print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
