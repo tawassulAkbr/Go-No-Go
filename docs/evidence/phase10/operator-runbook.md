@@ -49,3 +49,7 @@ A successful `kubectl apply` is not sufficient evidence. Capture the deployment 
 ## 12. Mark only smoke-tested releases
 
 `delivery-state` is written after the Smoke stage passes and all expected deployments report the current SHA. A deployment alone does not make a release green.
+
+## 13. Understand rollback scope
+
+Rollback inspects current Deployment images and undoes only workloads still using the failed tag. Review its output and rollout status; do not treat the attempted command as proof of recovery.
