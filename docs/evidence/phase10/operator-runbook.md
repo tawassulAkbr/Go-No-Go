@@ -13,3 +13,7 @@ Run `kubectl config current-context` and proceed only when it prints `k3d-idea-v
 ## 3. Keep registry endpoints distinct
 
 Use `localhost:5001` from the host Docker daemon for image pushes. Use `k3d-idea-registry:5001` in Kubernetes manifests so k3d nodes can resolve the registry.
+
+## 4. Start Jenkins once
+
+Run `jenkins/run.ps1` from the repository root. If the named container already exists, inspect it instead of deleting its Jenkins home volume.
