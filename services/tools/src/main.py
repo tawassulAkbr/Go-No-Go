@@ -236,10 +236,40 @@ class LLM(BaseModel):
     messages: list[Message] = Field(min_length=1, max_length=20)
     output_schema: dict | None = None
     max_tokens: int = Field(default=256, ge=1, le=2048)
-    provider: Literal["openai", "xai"] | None = None
+    provider: Literal["ollama", "openai", "xai"] | None = None
+
+
+def _ollama_base() -> str | None:
+    base = os.getenv("OLLAMA_BASE_URL", "").rstrip("/")
+    if not base:
+        return None
+    try:
+        parsed = urlsplit(base)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or parsed.hostname
+            not in {
+                "ollama",
+                "host.docker.internal",
+                "host.k3d.internal",
+                "localhost",
+                "127.0.0.1",
+            }
+            or parsed.port not in (None, 11434)
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+        ):
+            return None
+    except ValueError:
+        return None
+    return base if parsed.path.endswith("/v1") else base + "/v1"
 
 
 def _provider_settings(name: str):
+    if name == "ollama":
+        return ("", (0.0, 0.0)) if _ollama_base() else None
     prefix = "OPENAI" if name == "openai" else "XAI"
     api_key = os.getenv(f"{prefix}_API_KEY") or (
         os.getenv("LLM_API_KEY") if name == "openai" else None
@@ -263,6 +293,21 @@ def _provider_settings(name: str):
 
 def _provider_request(name: str, body: LLM, api_key: str):
     messages = [m.model_dump() for m in body.messages]
+    if name == "ollama":
+        base = _ollama_base()
+        assert base is not None
+        url = base + "/chat/completions"
+        payload = {
+            "model": os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b-instruct"),
+            "messages": messages,
+            "max_tokens": body.max_tokens,
+        }
+        if body.output_schema:
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "result", "schema": body.output_schema},
+            }
+        return Request(url, {}, payload)
     if name == "xai":
         url = "https://api.x.ai/v1/responses"
         payload = {
@@ -323,13 +368,15 @@ def llm(body: LLM):
     configured = (
         [body.provider]
         if body.provider
-        else os.getenv("LLM_PROVIDER_ORDER", "openai,xai").split(",")
+        else os.getenv("LLM_PROVIDER_ORDER", "ollama,openai,xai").split(",")
     )
     providers = [
-        name.strip() for name in configured if name.strip() in ("openai", "xai")
+        name.strip()
+        for name in configured
+        if name.strip() in ("ollama", "openai", "xai")
     ]
     if not providers:
-        raise HTTPException(503, "No hosted model provider configured")
+        raise HTTPException(503, "No model provider configured")
     attempted = False
     for name in providers:
         settings = _provider_settings(name)
@@ -338,8 +385,8 @@ def llm(body: LLM):
         attempted = True
         api_key, (rate_in, rate_out) = settings
         req = _provider_request(name, body, api_key)
-        host = domain(req.url)
-        rate(host)
+        if name != "ollama":
+            rate(domain(req.url))
         upper = len(json.dumps(req.body).encode()) + body.max_tokens + 128
         key = "llm-budget:" + body.run_id
         cost_key = "cost-micro:" + body.run_id
@@ -377,9 +424,9 @@ def llm(body: LLM):
         }
     raise HTTPException(
         502 if attempted else 503,
-        "Hosted model unavailable"
+        "Configured model providers unavailable"
         if attempted
-        else "Hosted model credentials or pricing unavailable",
+        else "No configured model provider credentials or pricing",
     )
 
 
@@ -402,13 +449,17 @@ def llm_ready():
     ready()
     providers = [
         name.strip()
-        for name in os.getenv("LLM_PROVIDER_ORDER", "openai,xai").split(",")
+        for name in os.getenv("LLM_PROVIDER_ORDER", "ollama,openai,xai").split(",")
     ]
     if not any(
-        _provider_settings(name) for name in providers if name in ("openai", "xai")
+        _provider_settings(name)
+        for name in providers
+        if name in ("ollama", "openai", "xai")
     ):
-        raise HTTPException(503, "Hosted model credentials or pricing unavailable")
-    return {"status": "ready", "service": "hosted-llm"}
+        raise HTTPException(
+            503, "Model credentials, pricing or local endpoint unavailable"
+        )
+    return {"status": "ready", "service": "llm"}
 
 
 @app.get("/metrics")

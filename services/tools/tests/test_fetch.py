@@ -146,6 +146,48 @@ def test_xai_provider_uses_its_key_and_normalizes_responses(gateway, monkeypatch
     assert calls[0].read().decode().find('"max_output_tokens"') >= 0
 
 
+def test_ollama_is_first_and_falls_back_to_openai(gateway, monkeypatch):
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434/v1")
+    monkeypatch.setenv("OLLAMA_MODEL", "local-test")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
+    monkeypatch.setenv("OPENAI_INPUT_USD_PER_MILLION", "1")
+    monkeypatch.setenv("OPENAI_OUTPUT_USD_PER_MILLION", "2")
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "ollama,openai,xai")
+    calls = []
+
+    def reply(request):
+        calls.append(request)
+        if request.url.host == "host.docker.internal":
+            return httpx.Response(503)
+        return httpx.Response(
+            200,
+            json={
+                "model": "cloud-test",
+                "choices": [{"message": {"content": "fallback worked"}}],
+                "usage": {
+                    "total_tokens": 5,
+                    "prompt_tokens": 3,
+                    "completion_tokens": 2,
+                },
+            },
+        )
+
+    c = gateway(reply)
+    response = c.post(
+        "/llm",
+        json={
+            "run_id": "ollama-fallback",
+            "messages": [{"role": "user", "content": "test"}],
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["provider"] == "openai"
+    assert [request.url.host for request in calls] == [
+        "host.docker.internal",
+        "api.openai.com",
+    ]
+
+
 def test_missing_openai_key_uses_xai_when_configured(gateway, monkeypatch):
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)

@@ -226,7 +226,7 @@ kubectl create secret generic api-keys -n idea-validator `
   --from-literal=XAI_API_KEY=$env:XAI_API_KEY
 ```
 
-Set both keys in your local environment before creating the secret. Also create `llm-pricing` with `OPENAI_INPUT_USD_PER_MILLION`, `OPENAI_OUTPUT_USD_PER_MILLION`, `XAI_INPUT_USD_PER_MILLION`, and `XAI_OUTPUT_USD_PER_MILLION` from the providers' current price pages. M5 uses OpenAI first and xAI second by default; set `LLM_PROVIDER_ORDER` to change that order. No provider key is required for the local Ollama path. Never commit a populated `.env` or a Kubernetes Secret.
+M5 tries local Ollama first, then OpenAI, then xAI by default; set `LLM_PROVIDER_ORDER` to change that order. For Compose, pull the selected model after starting the Ollama service with `docker compose --profile app exec ollama ollama pull qwen2.5:1.5b-instruct`. Hosted fallback needs provider-specific prices in `llm-pricing`: `OPENAI_INPUT_USD_PER_MILLION`, `OPENAI_OUTPUT_USD_PER_MILLION`, `XAI_INPUT_USD_PER_MILLION`, and `XAI_OUTPUT_USD_PER_MILLION`. No provider key is required for Ollama. Never commit a populated `.env` or a Kubernetes Secret.
 
 Also create the database password and JWT secret the same way (names are listed in `.env.example`).
 
@@ -350,7 +350,7 @@ ruff check . ; mypy services libs
 
 - **Verdict Engine tests** cover every gate (pass and fail), gate order, each threshold edge (69.99 / 70.00, 49.99 / 50.00, floor 1.5), confidence, the challenge cap, the 14 sensitivity runs, what-if, determinism, abstained-dimension handling and the worked example.
 - **Behaviour tests** replay recorded model responses (no live model): invalid JSON from a scorer, a tool timeout, an empty source and a poisoned page.
-- **Evaluation harness** (`jobs/evaluation/`) runs the system over `eval/labelled/` and writes agreement, a confusion matrix and behaviour checks to `eval/results/`. It runs as a Kubernetes Job and nightly in Jenkins, compared with `eval/baseline.json`.
+- **M11 evaluation runner** (`jobs/evaluation/`) sends team-labelled score cases to the verdict API, reports accuracy/confusion counts, and fails if accuracy drops below the mounted baseline tolerance. Kubernetes/Jenkins wiring is checked in; reviewed cases and the baseline ConfigMaps must be supplied before it can run green. This does not replace the broader M13 behavior suite.
 - **Leakage guard:** `python scripts\check_leakage.py` fails if any labelled idea appears in the fine-tuning training set.
 
 ---
@@ -485,3 +485,5 @@ Both members commit code, review each other's pull requests and can explain the 
 - The fine-tuned scorer aims to be cheaper, faster and more consistent than a hosted model, not smarter. See the comparison table and the case where it did not help in the report.
 - Jenkins runs as root with the host Docker socket, a lab convenience for a single laptop.
 - The system is sized for a development laptop (k3d, CPU-only model serving).
+- Phase 9 is in progress on `feat/phase-9-discover-challenge-whatif`: signed-in Discover now connects M7 gaps to M8 Ideator/Skeptic/M12 and returns cited candidates; bounded debate and selective what-if revalidation are implemented. Survivors still need a complete automatic Validate/M11 run and verdict-based ranking, and the Gap Analyst and KB clone-check remain to be completed. Do not present Phase 9 as complete until these acceptance items pass.
+- Dockerfiles, Compose, k3d manifests, CI image builds, Jenkins deployment, a gateway HPA and a nightly M11 Job are checked in. Runtime acceptance is pending: no Docker/Kubernetes services were started for this pass, there is no cluster/NetworkPolicy/rollout evidence, and the evaluation Job requires team-reviewed label and baseline ConfigMaps before it can pass.

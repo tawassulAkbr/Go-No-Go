@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import re
 from enum import StrEnum
 from tenacity import (
     AsyncRetrying,
@@ -336,8 +337,9 @@ async def advance(s):
                     )
                 move(s, S.SCORING)
             elif p == S.SCORING:
+                groups = s.pop("recompute_groups", list(DIMENSIONS))
                 errors = await asyncio.gather(
-                    *(group_score(s, g) for g in DIMENSIONS), return_exceptions=True
+                    *(group_score(s, g) for g in groups), return_exceptions=True
                 )
                 for error in errors:
                     if isinstance(error, BaseException):
@@ -469,7 +471,7 @@ class Start(BaseModel):
 
 
 @app.post("/validate")
-async def validate(body: Start, background: BackgroundTasks = None):
+async def validate(body: Start, background: BackgroundTasks):
     idea = (body.idea + " " + body.audience).strip()
     if not (await service("critic", "POST", "/input", {"text": idea}))["allowed"]:
         raise HTTPException(422, "Input contains model-directed instructions")
@@ -508,6 +510,22 @@ class Resume(BaseModel):
     decision: bool | None = None
 
 
+def recompute_group(answer: str) -> tuple[str, float | None]:
+    dimension = re.fullmatch(
+        r"Raise (demand_pain|competition|differentiation|feasibility|risk|learning) by \+([0-9]+(?:\.[0-9]+)?) to ([0-9]+(?:\.[0-9]+)?)",
+        answer.strip(),
+    )
+    if dimension:
+        group = next(
+            name for name, outputs in DIMENSIONS.items() if dimension.group(1) in outputs
+        )
+        return group, None
+    effort = re.fullmatch(r"Reduce estimated effort by ([0-9]+) hours", answer.strip())
+    if effort:
+        return "feasibility", float(effort.group(1))
+    raise HTTPException(422, "Only an exact verdict-engine what-if proposal can be applied")
+
+
 @app.post("/runs/{rid}/{action}")
 async def resume(rid: str, action: str, body: Resume):
     async with redis.lock("workflow:" + rid, timeout=900, blocking_timeout=2):
@@ -541,23 +559,34 @@ async def resume(rid: str, action: str, body: Resume):
                 "profile", "GET", f"/users/{body.user_id}/profile"
             )
             if body.answer.strip():
+                group, effort_reduction = recompute_group(body.answer)
                 if not (
                     await service("critic", "POST", "/input", {"text": body.answer})
                 )["allowed"]:
                     raise HTTPException(422, "Unsafe proposed change")
                 s["run_id"] = str(uuid4())
-                s["idea"] = (s["idea"] + " " + body.answer).strip()
+                if effort_reduction is None:
+                    s["idea"] = (s["idea"] + " " + body.answer).strip()
+                else:
+                    s["effort"] = max(
+                        1, int(s.get("effort") or 24) - int(effort_reduction)
+                    )
                 version = await service(
                     "profile",
                     "POST",
                     f"/users/{body.user_id}/ideas/{s['idea_id']}/versions",
-                    {"description": s["idea"], "run_id": s["run_id"]},
+                    {
+                        "name": s["idea"][:120],
+                        "description": s["idea"],
+                        "run_id": s["run_id"],
+                    },
                 )
                 s.update(
                     version=version["version"],
-                    phase=S.EVIDENCE,
+                    phase=S.SCORING,
                     budget={"steps": 0},
                     allowance=1,
+                    recompute_groups=[group],
                 )
             else:
                 s["phase"] = S.SCORING

@@ -1,0 +1,44 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: verdict-evaluation
+  namespace: idea-validator
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels: { app: evaluation }
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+      - name: evaluation
+        image: k3d-idea-registry:5001/evaluation:0000000
+        imagePullPolicy: Always
+        env:
+        - { name: VERDICT_URL, value: http://verdict:8000/verdict }
+        - { name: EVAL_MAX_ACCURACY_DROP, value: "0.02" }
+        volumeMounts:
+        - { name: eval-data, mountPath: /data, readOnly: true }
+        resources:
+          requests: { cpu: 100m, memory: 128Mi }
+          limits: { cpu: 500m, memory: 512Mi }
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: { drop: [ALL] }
+      volumes:
+      - name: eval-data
+        projected:
+          sources:
+          - configMap:
+              name: eval-labels
+              optional: true
+              items: [{ key: labelled.jsonl, path: labelled.jsonl }]
+          - configMap:
+              name: eval-baseline
+              optional: true
+              items: [{ key: baseline.json, path: baseline.json }]

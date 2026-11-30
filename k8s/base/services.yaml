@@ -276,6 +276,9 @@ spec:
       - name: tools
         image: k3d-idea-registry:5001/tools:0000000
         imagePullPolicy: Always
+        env:
+        - { name: OLLAMA_BASE_URL, value: http://host.k3d.internal:11434/v1 }
+        - { name: OLLAMA_MODEL, value: qwen2.5:1.5b-instruct }
         envFrom:
         - configMapRef: { name: platform-config }
         - secretRef: { name: api-keys, optional: true }
