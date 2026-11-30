@@ -35,12 +35,13 @@ ANALYST_URL = os.getenv("ANALYST_URL", "http://analyst:8000").rstrip("/")
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379")
 JWT_SECRET = os.getenv("JWT_SECRET", "development-only-change-me")
 JWT_TTL_SECONDS = int(os.getenv("JWT_TTL_SECONDS", "3600"))
-SNAPSHOT_PATH = Path(
-    os.getenv(
-        "SNAPSHOT_PATH",
-        Path(__file__).resolve().parents[3] / "data/snapshot/cards.jsonl.gz",
-    )
-)
+def snapshot_path(module_file: Path, configured: str | None) -> Path:
+    if configured:
+        return Path(configured)
+    return module_file.resolve().parents[3] / "data/snapshot/cards.jsonl.gz"
+
+
+SNAPSHOT_PATH = snapshot_path(Path(__file__), os.getenv("SNAPSHOT_PATH"))
 
 REQUESTS = Counter(
     "gateway_requests_total",

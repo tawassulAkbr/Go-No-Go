@@ -1,7 +1,12 @@
 import pytest
+from pathlib import Path
 from fastapi.testclient import TestClient
 
 from services.gateway.src import main as gateway
+
+
+def test_container_snapshot_path_prefers_configured_path():
+    assert gateway.snapshot_path(Path('/app/src/main.py'), '/app/data/snapshot/cards.jsonl.gz') == Path('/app/data/snapshot/cards.jsonl.gz')
 
 
 class MemoryRedis:
