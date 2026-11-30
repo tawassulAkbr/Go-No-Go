@@ -3,12 +3,29 @@
 from __future__ import annotations
 
 import json
+import hashlib
 from pathlib import Path
 from typing import Any
 
 from services.verdict.src.engine import VerdictConfig
 
 LABELS = ("GO", "PIVOT", "NO-GO", "INSUFFICIENT_EVIDENCE")
+
+
+def read_team_approval(path: Path, proposal_path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        raise ValueError(f"team approval is missing: {path}")
+    approval = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(approval, dict):
+        raise ValueError("team approval must be a JSON object")
+    if set(approval.get("approved_by", [])) != {"m1", "m2"}:
+        raise ValueError("team approval needs both m1 and m2")
+    if not isinstance(approval.get("rationale"), str) or not approval["rationale"].strip():
+        raise ValueError("team approval needs a rationale")
+    digest = hashlib.sha256(proposal_path.read_bytes()).hexdigest()
+    if approval.get("proposal_sha256") != digest:
+        raise ValueError("team approval is for a different proposal")
+    return approval
 
 
 def read_proposal(path: Path) -> dict[str, Any]:

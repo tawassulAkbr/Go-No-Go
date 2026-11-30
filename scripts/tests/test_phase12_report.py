@@ -1,8 +1,14 @@
 import json
+import hashlib
 
 import pytest
 
-from scripts.phase12_report import plot_confusion, read_proposal, write_confusion_artifacts
+from scripts.phase12_report import (
+    plot_confusion,
+    read_proposal,
+    read_team_approval,
+    write_confusion_artifacts,
+)
 from services.verdict.src.engine import load_config
 
 
@@ -49,3 +55,25 @@ def test_matplotlib_plot_is_a_standalone_png(tmp_path):
     output = tmp_path / "matrices.png"
     plot_confusion(proposal(), output)
     assert output.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_approval_is_bound_to_exact_proposal_and_both_members(tmp_path):
+    source = tmp_path / "proposal.json"
+    source.write_text(json.dumps(proposal()))
+    approval = tmp_path / "approval.json"
+    row = {
+        "approved_by": ["m1", "m2"],
+        "rationale": "Both members reviewed holdout errors.",
+        "proposal_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+    }
+    approval.write_text(json.dumps(row))
+    assert read_team_approval(approval, source)["approved_by"] == ["m1", "m2"]
+    row["approved_by"] = ["m1"]
+    approval.write_text(json.dumps(row))
+    with pytest.raises(ValueError, match="both m1 and m2"):
+        read_team_approval(approval, source)
+    row["approved_by"] = ["m1", "m2"]
+    source.write_text(source.read_text() + "\n")
+    approval.write_text(json.dumps(row))
+    with pytest.raises(ValueError, match="different proposal"):
+        read_team_approval(approval, source)
