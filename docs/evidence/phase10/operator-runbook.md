@@ -69,3 +69,7 @@ Run `scripts/measure_resources.ps1` while the described workload is active. Keep
 ## 17. Run the load profile
 
 Set `BASE_URL`, `VUS`, and `DURATION` for the lab target. The setup creates disposable accounts; note that cleanup policy before repeating a long series.
+
+## 18. Verify autoscaling evidence
+
+Capture the gateway HPA before and during load, plus the final replica count and load summary. Record the active context and workload parameters.
