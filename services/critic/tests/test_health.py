@@ -1,5 +1,6 @@
 import httpx
 import pytest
+from services.critic.src import main as critic
 
 from services.critic.src.main import app
 
@@ -14,3 +15,47 @@ async def test_entrypoint_health_and_readiness():
     assert health.status_code == 200
     assert health.json() == {"status": "ok", "service": "critic"}
     assert ready.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_check_rejects_duplicate_ids_and_malformed_evidence():
+    claim = {"id": "same", "text": "A product serves these users", "evidence_ids": ["e1"]}
+    evidence = {"evidence_id": "e1", "quote": "A product serves these users"}
+    cases = [
+        {"claims": [claim, claim], "evidence": [evidence]},
+        {"claims": [claim], "evidence": [evidence, evidence]},
+        {"claims": [claim], "evidence": [{"evidence_id": "e1"}]},
+    ]
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        for case in cases:
+            response = await client.post("/check", json={"run_id": "r", **case})
+            assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_challenge_requires_a_supported_objection(monkeypatch):
+    class FakeClient:
+        def __init__(self, _run_id):
+            pass
+
+        async def chat(self, _messages, schema):
+            return schema(entails=True, objection=False, evidence_id="e1",
+                          quote="Users need offline archives.", reason="Supported fact")
+
+    monkeypatch.setattr(critic, "LLMClient", FakeClient)
+    request = {"run_id": "r", "require_objection": True,
+               "claims": [{"id": "c1", "text": "Users need offline archives.",
+                           "evidence_ids": ["e1"]}],
+               "evidence": [{"evidence_id": "e1", "quote": "Users need offline archives."}]}
+    response = await critic.check(critic.Check.model_validate(request))
+    assert response["claims"][0]["status"] == "not_supported"
+
+    async def objection_chat(self, _messages, schema):
+        return schema(entails=True, objection=True, evidence_id="e1",
+                      quote="Users need offline archives.", reason="Supported objection")
+
+    monkeypatch.setattr(FakeClient, "chat", objection_chat)
+    response = await critic.check(critic.Check.model_validate(request))
+    assert response["claims"][0]["status"] == "supported"
