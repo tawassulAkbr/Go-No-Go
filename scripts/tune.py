@@ -8,7 +8,7 @@ from itertools import product
 from pathlib import Path
 
 from jobs.evaluation.runner import Case, read_cases, summarize
-from services.verdict.src.engine import EvaluationInput, VerdictConfig, decide
+from services.verdict.src.engine import DIMENSIONS, EvaluationInput, VerdictConfig, decide
 
 VERDICTS = frozenset({"GO", "PIVOT", "NO-GO", "INSUFFICIENT_EVIDENCE"})
 
@@ -87,4 +87,20 @@ def threshold_candidates(config: VerdictConfig) -> list[VerdictConfig]:
         values = config.model_dump()
         values["thresholds"].update(T_go=go, T_no=no, floor=floor)
         candidates.append(VerdictConfig.model_validate(values))
+    return candidates
+
+
+def weight_candidates(config: VerdictConfig, step: float = 5.0) -> list[VerdictConfig]:
+    if step <= 0:
+        raise ValueError("weight transfer step must be positive")
+    candidates = []
+    for goal in sorted(config.weights):
+        for source in DIMENSIONS:
+            for target in DIMENSIONS:
+                if source == target or config.weights[goal][source] - step <= 0:
+                    continue
+                values = config.model_dump()
+                values["weights"][goal][source] -= step
+                values["weights"][goal][target] += step
+                candidates.append(VerdictConfig.model_validate(values))
     return candidates
