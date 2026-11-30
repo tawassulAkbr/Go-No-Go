@@ -1,12 +1,18 @@
 """Merge the saved LoRA adapter and quantize it for llama.cpp CPU serving."""
 
 import argparse
+import hashlib
 import subprocess
 import sys
 from pathlib import Path
 
-from transformers import AutoModelForCausalLM, AutoTokenizer
-from peft import PeftModel
+
+def release_checksum(model: Path) -> str:
+    with model.open("rb") as stream:
+        if stream.read(4) != b"GGUF":
+            raise ValueError(f"Unexpected GGUF header in {model}")
+        stream.seek(0)
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def main() -> None:
@@ -18,6 +24,9 @@ def main() -> None:
         "--llama-cpp", type=Path, required=True, help="path to the llama.cpp checkout"
     )
     args = parser.parse_args()
+    from peft import PeftModel
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
     args.output.mkdir(parents=True, exist_ok=True)
     base = AutoModelForCausalLM.from_pretrained(
         args.base_model, torch_dtype="auto", device_map="cpu"
@@ -48,6 +57,10 @@ def main() -> None:
             "Q4_K_M",
         ],
         check=True,
+    )
+    digest = release_checksum(final)
+    final.with_suffix(".gguf.sha256").write_text(
+        f"{digest}  {final.name}\n", encoding="ascii"
     )
     f16.unlink()
     print(f"Quantized model: {final}")
