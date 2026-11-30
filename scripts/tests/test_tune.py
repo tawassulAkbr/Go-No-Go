@@ -143,3 +143,20 @@ def test_cli_refuses_to_tune_without_reviewed_labels(tmp_path: Path, monkeypatch
     assert main() == 1
     assert "missing" in capsys.readouterr().err
     assert not (tmp_path / "proposal.json").exists()
+
+
+def test_cli_writes_before_after_and_cv_from_deterministic_test_cases(tmp_path: Path, monkeypatch):
+    labels = make_cases(tmp_path, count=32)
+    output = tmp_path / "proposal.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["tune", "--labels", str(labels), "--output", str(output)],
+    )
+    assert main() == 0
+    report = json.loads(output.read_text())
+    assert report["baseline_holdout"]["cases"] > 0
+    assert report["proposal_holdout"]["cases"] == report["baseline_holdout"]["cases"]
+    assert len(report["cross_validation"]["folds"]) == 5
+    assert report["proposal"]["version"] == load_config().version
+    assert main() == 1  # Existing report cannot be silently overwritten.
