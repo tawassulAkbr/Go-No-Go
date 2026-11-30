@@ -110,6 +110,19 @@ class TraceStore:
             ).fetchall()
         return [json.loads(row["record"]) for row in rows]
 
+    def traces_since(self, timestamp: str | None) -> list[dict[str, Any]]:
+        with self.connect() as db:
+            if timestamp is None:
+                rows = db.execute(
+                    "SELECT record FROM trace_events ORDER BY id"
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT record FROM trace_events WHERE created_at>? ORDER BY id",
+                    (timestamp,),
+                ).fetchall()
+        return [json.loads(row["record"]) for row in rows]
+
     def runs(self, limit: int = 100) -> list[dict[str, Any]]:
         with self.connect() as db:
             rows = db.execute(
@@ -147,5 +160,13 @@ class TraceStore:
         with self.connect() as db:
             row = db.execute(
                 "SELECT body FROM drift_reports ORDER BY report_date DESC LIMIT 1"
+            ).fetchone()
+        return json.loads(row["body"]) if row else None
+
+    def previous_drift(self, report_date: str) -> dict[str, Any] | None:
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT body FROM drift_reports WHERE report_date<? ORDER BY report_date DESC LIMIT 1",
+                (report_date,),
             ).fetchone()
         return json.loads(row["body"]) if row else None
