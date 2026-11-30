@@ -33,3 +33,7 @@ Use Pipeline script from SCM, point it to this repository and `Jenkinsfile`, and
 ## 8. Check scheduled runs
 
 The two-minute SCM poll handles source changes. A timer-triggered build is reserved for nightly evaluation and skips image build, push, and deployment.
+
+## 9. Choose a reachable smoke URL
+
+Set `SMOKE_BASE_URL` to an address reachable from inside the Jenkins container. `localhost` refers to Jenkins itself; use the documented host alias or the lab ingress address.
