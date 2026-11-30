@@ -79,6 +79,7 @@ def test_csv_import_requires_human_link_and_relevance_for_every_candidate(
     assert result == [
         {
             "query": "hosting maps with open source software",
+            "draft_query": "map hosting",
             "relevant_card_ids": ["card_a"],
             "review_status": "verified",
             "reviewers": ["Ayesha", "Tawassul"],

@@ -27,9 +27,9 @@ def read_sheet(path: Path):
                         "your_answer_yes_no": values[2] or "",
                         "your_name": values[3] or "",
                         "card_id": values[5],
-                        "link_works": None,
-                        "human_query": "",
-                        "query_author": "",
+                        "link_works": (values[9] or "") if len(values) > 9 else "",
+                        "human_query": (values[7] or "") if len(values) > 7 else "",
+                        "query_author": (values[8] or "") if len(values) > 8 else "",
                     }
         finally:
             workbook.close()
@@ -81,12 +81,12 @@ def import_rows(
 
     output = []
     for item in current:
-        query = item["query"]
+        query = item.get("draft_query", item["query"])
         rows = judged[query]
         missing = expected[query] - {str(row["card_id"]).strip() for row in rows}
         if missing:
             raise ValueError(f"Missing candidate review for {query}: {sorted(missing)}")
-        if path.suffix.lower() == ".csv" and any(
+        if any(
             row["link_works"] is not None
             and row["link_works"].strip().lower() not in {"yes", "no"}
             for row in rows
@@ -112,7 +112,7 @@ def import_rows(
                 if name.strip()
             }
         )
-        if not reviewers:
+        if any(not row["your_name"].strip() for row in rows) or not reviewers:
             raise ValueError(f"Missing reviewer for: {query}")
         rewrites = {row["human_query"].strip() for row in rows}
         authors = {row["query_author"].strip() for row in rows}
@@ -132,6 +132,7 @@ def import_rows(
         output.append(
             {
                 "query": rewrites.pop(),
+                "draft_query": query,
                 "relevant_card_ids": relevant,
                 "review_status": "verified",
                 "reviewers": reviewers,
