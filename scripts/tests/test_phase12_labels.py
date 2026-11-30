@@ -11,6 +11,7 @@ from scripts.phase12_labels import (
     read_candidate_cases,
     read_member_labels,
     read_resolutions,
+    validate_final_distribution,
     read_reserved_ids,
     write_label_template,
     write_disagreement_template,
@@ -177,6 +178,16 @@ def test_adjudicated_export_keeps_both_member_decisions(tmp_path: Path):
     assert summary == {"cases": 1, "disagreements": 1, "cohen_kappa": 0.0}
     assert json.loads(output.read_text())["expected_verdict"] == "PIVOT"
     assert json.loads(provenance.read_text())[0]["member_2"]["rationale"] == "m2 review"
+
+
+def test_final_distribution_requires_all_outcomes_and_minimum_size():
+    with pytest.raises(ValueError, match="at least 30"):
+        validate_final_distribution(["GO"] * 29)
+    with pytest.raises(ValueError, match="all four outcomes"):
+        validate_final_distribution(["GO"] * 30)
+    validate_final_distribution(
+        ["GO"] * 27 + ["PIVOT", "NO-GO", "INSUFFICIENT_EVIDENCE"]
+    )
 
 
 def test_cli_creates_blank_sheet_for_thirty_reserved_cases(tmp_path: Path, monkeypatch):
