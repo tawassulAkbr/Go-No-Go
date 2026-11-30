@@ -100,3 +100,30 @@ def test_comparison_rejects_one_member_only(tmp_path):
     )
     with pytest.raises(ValueError, match="both members"):
         asyncio.run(compare_models.compare(test_path, tmp_path / "result.json", None))
+
+
+@pytest.mark.parametrize("problem", ["replay", "bad_gold"])
+def test_invalid_comparison_fails_before_requiring_endpoints(
+    tmp_path, monkeypatch, problem
+):
+    rows = [
+        dict(
+            example(),
+            idea_id=f"idea-{i}",
+            checked=True,
+            checked_by="m1" if i % 2 else "m2",
+        )
+        for i in range(60)
+    ]
+    monkeypatch.delenv("BASE_SCORER_URL", raising=False)
+    monkeypatch.delenv("LLM_MODE", raising=False)
+    if problem == "replay":
+        monkeypatch.setenv("LLM_MODE", "replay")
+        expected = "requires live"
+    else:
+        rows[-1]["available_evidence_ids"] = ["another#c0"]
+        expected = "unknown evidence"
+    path = tmp_path / "checked.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    with pytest.raises(ValueError, match=expected):
+        asyncio.run(compare_models.compare(path, tmp_path / "result.json", None))
