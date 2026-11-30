@@ -1,6 +1,7 @@
 """Measure retrieval quality on the human-labelled snapshot query set."""
 
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -26,7 +27,16 @@ def load_queries(path: Path = QUERIES) -> list[dict]:
             raise ValueError("All queries require verified, non-empty relevance labels")
         if not item.get("reviewers"):
             raise ValueError("Each query needs a named human reviewer")
-    if len({name for item in queries for name in item["reviewers"]}) < 2:
+        reviewers = item["reviewers"]
+        if not isinstance(reviewers, list) or not all(isinstance(name, str) and name.strip() for name in reviewers):
+            raise ValueError("Reviewer names must be a list")
+        if item.get("query_author") not in reviewers:
+            raise ValueError("Each query needs an attributed author")
+    if len({item["query"].strip().casefold() for item in queries}) != len(queries):
+        raise ValueError("Duplicate query in evaluation set")
+    if len({item["query_author"].strip().casefold() for item in queries}) < 2:
+        raise ValueError("Both team members must author queries")
+    if len({name.strip().casefold() for item in queries for name in item["reviewers"]}) < 2:
         raise ValueError("Both team members must contribute relevance judgments")
     return queries
 
@@ -52,6 +62,10 @@ def build_index(snapshot: Path = ROOT / "data/snapshot/cards.jsonl.gz") -> Retri
 
 
 def metrics(rankings: list[list[str]], relevant: list[set[str]]) -> dict[str, float]:
+    if not rankings or len(rankings) != len(relevant):
+        raise ValueError("Rankings and relevance judgments must have the same nonzero length")
+    if any(not truth for truth in relevant):
+        raise ValueError("Every query needs at least one relevant card")
     recall = []
     reciprocal = []
     ndcg = []
@@ -77,14 +91,19 @@ def evaluate(index: Retrieval, queries: list[dict], reranker=None) -> dict:
         rankings = [[row["card_id"] for row in index.search(item["query"], 10, {}, mode=mode, reranker=reranker)]
                     for item in queries]
         results[mode] = metrics(rankings, relevant)
-    return {"snapshot_version": index.version, "queries": len(queries), "results": results}
+    query_set = hashlib.sha256(
+        json.dumps(queries, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    return {"snapshot_version": index.version, "query_set_sha256": query_set,
+            "queries": len(queries), "results": results}
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--write-baseline", action="store_true")
     args = parser.parse_args()
-    report = evaluate(build_index(), load_queries())
+    queries = load_queries()
+    report = evaluate(build_index(), queries)
     if args.write_baseline:
         BASELINE.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     else:
