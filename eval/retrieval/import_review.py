@@ -48,7 +48,7 @@ def read_sheet(path: Path):
                 or "",
                 "your_name": row.get("reviewer") or row.get("your_name") or "",
                 "card_id": row.get("candidate_card_id") or row.get("card_id") or "",
-                "link_works": row.get("link_works_yes_no_unclear"),
+                "link_works": row.get("link_works_yes_no_unclear") or "",
                 "human_query": row.get("human_query") or "",
                 "query_author": row.get("query_author") or "",
             }
@@ -140,11 +140,11 @@ def import_rows(
             }
         )
 
-    if len({name for item in output for name in item["reviewers"]}) < 2:
+    if len({name.casefold() for item in output for name in item["reviewers"]}) < 2:
         raise ValueError("Judgments must include both team members")
-    if len({item["query"] for item in output}) != len(output):
+    if len({item["query"].casefold() for item in output}) != len(output):
         raise ValueError("Human query rewrites must be unique")
-    if len(output) >= 20 and len({item["query_author"] for item in output}) < 2:
+    if len(output) >= 20 and len({item["query_author"].casefold() for item in output}) < 2:
         raise ValueError("Both team members must author queries")
     return output
 
