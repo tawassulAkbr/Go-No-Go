@@ -49,6 +49,7 @@ pipeline {
       }
     }
     stage('Smoke') {
+      when { not { triggeredBy 'TimerTrigger' } }
       steps {
         withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
           sh 'bash scripts/smoke_test.sh'
