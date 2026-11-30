@@ -42,7 +42,7 @@ def registry_payload(artifacts: dict[str, tuple[str, str]]) -> dict[str, Any]:
     }
 
 
-def _base_registry(root: Path, base_ref: str) -> dict[str, tuple[str, str]]:
+def _base_registry(root: Path, base_ref: str) -> dict[str, tuple[str, str]] | None:
     raw = subprocess.run(
         ["git", "show", f"{base_ref}:config/prompt_registry.json"],
         cwd=root,
@@ -51,7 +51,7 @@ def _base_registry(root: Path, base_ref: str) -> dict[str, tuple[str, str]]:
         text=True,
     )
     if raw.returncode:
-        return {}
+        return None
     payload = json.loads(raw.stdout)
     return {
         item["path"]: (item["version"], item["sha256"])
@@ -88,21 +88,16 @@ def validate(root: Path = ROOT, base_ref: str | None = None) -> list[str]:
 
     if base_ref:
         previous = _base_registry(root, base_ref)
-        old_by_stem = {}
-        for path, (version, digest) in previous.items():
-            old_by_stem[path.rsplit("/", 1)[-1].replace(version, "")] = (
-                path,
-                version,
-                digest,
-            )
-        for path, (version, digest) in artifacts.items():
-            if path in previous and previous[path][1] != digest:
-                errors.append(
-                    f"versioned artifact changed in place: {path}; create a new versioned file"
-                )
-                continue
-            if path not in previous:
-                if not _has_eval_result(root, path, version):
+        # The first registry establishes the baseline for existing artifacts.
+        # Require an evaluation only for versions added after that baseline exists.
+        if previous is not None:
+            for path, (version, digest) in artifacts.items():
+                if path in previous and previous[path][1] != digest:
+                    errors.append(
+                        f"versioned artifact changed in place: {path}; create a new versioned file"
+                    )
+                    continue
+                if path not in previous and not _has_eval_result(root, path, version):
                     errors.append(
                         f"new version {path} requires a passing evaluation result in eval/results"
                     )
