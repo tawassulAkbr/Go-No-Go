@@ -455,7 +455,10 @@ async def discover(body: Request):
     }
     accepted: dict[str, list[dict[str, Any]]] = {}
     for index, item in enumerate(arguments.objections):
-        if f"objection-{index}" in accepted_ids:
+        cites_kb_match = bool(set(item.evidence_ids) - supplied_evidence_ids)
+        if f"objection-{index}" in accepted_ids and (
+            item.kind != "duplicate" or cites_kb_match
+        ):
             accepted.setdefault(item.idea_id, []).append(
                 {
                     "kind": item.kind,

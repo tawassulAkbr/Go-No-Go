@@ -161,6 +161,35 @@ async def test_model_discover_requires_budget_consent_before_calling_llm():
 
 
 @pytest.mark.asyncio
+async def test_duplicate_objection_requires_a_kb_product_match(monkeypatch):
+    class FakeClient:
+        def __init__(self, _run_id):
+            pass
+
+        async def chat(self, _messages, schema):
+            if schema is CandidateBatch:
+                return CandidateBatch(candidates=sample().candidates)
+            if schema is GapFindingBatch:
+                return GapFindingBatch(findings=[])
+            return ObjectionBatch.model_validate({"objections": [{
+                "idea_id": "idea-1", "claim": "A product already serves these users.",
+                "kind": "duplicate", "evidence_ids": ["card-1#c0"],
+                "same_core_features": True, "same_target_user": True,
+            }]})
+
+    async def fake_service(_name, _method, path, _body):
+        if path == "/search":
+            return {"evidence": []}
+        return {"claims": [{"id": "objection-0", "status": "supported"}]}
+
+    monkeypatch.setattr(ideation, "LLMClient", FakeClient)
+    monkeypatch.setattr(ideation, "service", fake_service)
+    result = await discover(sample(candidates=[]))
+    assert result["state"] == "ready_for_validation"
+    assert result["debate"][0]["accepted_objections"] == []
+
+
+@pytest.mark.asyncio
 async def test_public_discover_rejects_unreviewed_candidates_and_objections():
     for changes in (
         {"candidates": [], "objections": {"idea-1": [{"kind": "duplicate"}]}},
