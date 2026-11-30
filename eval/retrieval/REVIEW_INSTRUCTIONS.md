@@ -31,3 +31,15 @@ python -m eval.retrieval.run --write-baseline
 ```
 
 The importer reads **this CSV by default**, rejects incomplete rows and rejects a `relevant_yes_no_unclear=Yes` result whose link was not confirmed. Keep `Unclear` while reviewing; resolve it before importing. Do not overwrite the yellow human-answer cells in the separate Excel workbook unless you choose to review that workbook instead.
+## Prepare the two reviews
+
+Run `python -m eval.retrieval.import_review --status` from the repository root to see open fields in the retrieval CSV. Each person records their own link and relevance decisions after opening the candidate. The AI suggestion is available beside those fields.
+
+For Phase 12, save the completed Validate run state for each selected idea as a local JSON file. Confirm it includes the stored evaluation, idea ID, run ID and CARD phase. From the root run the following in PowerShell.
+
+```powershell
+$runs = (Get-ChildItem .\review-input\*.json).FullName
+python -m scripts.prepare_label_candidates --output eval/labelled/candidates.jsonl $runs
+```
+
+Both members select the reserved idea IDs together. Use the two independent verdict sheets and the disagreement workflow in [the Phase 12 label PR](https://github.com/tawassulAkbr/Go-No-Go/tree/phase-12-labels/eval/labelled). Keep account tokens and raw user exports local.
