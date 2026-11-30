@@ -45,3 +45,7 @@ The pipeline tags images with the checked-out seven-character commit SHA. Record
 ## 11. Wait for rollout completion
 
 A successful `kubectl apply` is not sufficient evidence. Capture the deployment and stateful-set rollout results before judging the deploy stage.
+
+## 12. Mark only smoke-tested releases
+
+`delivery-state` is written after the Smoke stage passes and all expected deployments report the current SHA. A deployment alone does not make a release green.
