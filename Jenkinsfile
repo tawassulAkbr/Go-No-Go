@@ -16,9 +16,16 @@ pipeline {
         script { env.TAG = sh(returnStdout: true, script: 'git rev-parse --short=7 HEAD').trim() }
       }
     }
-    stage('Build') { steps { sh 'bash scripts/build_all.sh "$TAG"' } }
-    stage('Push') { steps { sh 'bash scripts/push_images.sh "$TAG"' } }
+    stage('Build') {
+      when { not { triggeredBy 'TimerTrigger' } }
+      steps { sh 'bash scripts/build_all.sh "$TAG"' }
+    }
+    stage('Push') {
+      when { not { triggeredBy 'TimerTrigger' } }
+      steps { sh 'bash scripts/push_images.sh "$TAG"' }
+    }
     stage('Deploy') {
+      when { not { triggeredBy 'TimerTrigger' } }
       steps {
         withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
           sh 'bash scripts/deploy.sh "$TAG"'
@@ -26,6 +33,7 @@ pipeline {
       }
     }
     stage('Smoke') {
+      when { not { triggeredBy 'TimerTrigger' } }
       steps {
         withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
           sh 'bash scripts/smoke_test.sh'
