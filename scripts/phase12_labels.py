@@ -31,6 +31,14 @@ def require_new_outputs(*paths: Path) -> None:
         raise ValueError(f"refusing to overwrite existing files: {existing}")
 
 
+def validate_final_distribution(verdicts: list[str], minimum: int = 30) -> None:
+    if len(verdicts) < minimum:
+        raise ValueError(f"need at least {minimum} adjudicated ideas")
+    missing = VERDICTS - set(verdicts)
+    if missing:
+        raise ValueError(f"final labels need all four outcomes; missing {sorted(missing)}")
+
+
 def read_reserved_ids(path: Path, minimum: int = 30) -> list[str]:
     if not path.is_file():
         raise ValueError(f"reserved ID file is missing: {path}")
@@ -286,6 +294,9 @@ def main() -> None:
         print(f"disagreements={count} kappa={cohen_kappa(first, second):.4f}")
         return
     resolutions = read_resolutions(args.resolutions, first, second)
+    validate_final_distribution(
+        [resolutions.get(idea_id, first[idea_id])["verdict"] for idea_id in first]
+    )
     if args.provenance is None:
         parser.error("--provenance is required for export")
     result = write_adjudicated_cases(
