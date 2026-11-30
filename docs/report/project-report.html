@@ -95,4 +95,32 @@
 <p>Overall confidence = 0.7 &times; mean dimension confidence + 0.3 &times; min(1, independent sources / 5). Two abstentions or confidence below 0.5 yield INSUFFICIENT EVIDENCE. With one abstention the score redistributes its weight. Overall score = 20 &times; the weighted mean of active scores. GO requires at least 70 and a floor of 1.5 on each active dimension except Learning. Remaining scores at or above 50 yield PIVOT. Lower scores yield NO-GO.</p>
 <p class="source">Implementation: <code>services/verdict/src/engine.py</code>, <code>k8s/base/config/verdict.yaml</code>, <code>rubrics/competition@v1.yaml</code> and <code>docs/decisions/001-verdict-rules.md</code>.</p>
 </section>
+<section><div class="folio">CS4032 &middot; PROJECT REPORT &nbsp; / &nbsp; 4</div>
+<h2>Verdict design &middot; worked example and calibration</h2>
+<p>A portfolio student has 20 hours per week for 10 weeks, giving 200 available hours against 100 estimated. Five sources on two platforms meet the evidence gate. The fixture supplies no risk blocker or duplicate. In table order the six scores are 3.5, 2, 3, 4, 3.5 and 4.5.</p>
+<div class="flow">20 &times; (0.15&times;3.5 + 0.15&times;2 + 0.15&times;3 + 0.25&times;4 + 0.10&times;3.5 + 0.20&times;4.5) = <b>70.5</b>
+</div>
+<p>The default verdict is GO. Reducing feasibility weight from 25 to 20 and distributing the difference proportionally gives 69.87, a PIVOT. The change makes the initial GO borderline. With competition increased from 2 to 3, the same fixture scores 73.5 and stays GO across 14 perturbations. A team member also observed the original 70.5 via the k3d Verdict API.</p>
+<h3>Before and after tuning</h3>
+<p>The baseline revision contains no adjudicated human verdict set or held-out predictions for either configuration. Neither confusion matrix can yet be calculated. The one empty-source behavior fixture has a scripted reference verdict and cannot measure human agreement.</p>
+<table>
+<tr>
+<th>Evaluation on identical held-out ideas</th>
+<th>Before (w2)</th>
+<th>After tuning</th>
+</tr>
+<tr>
+<td>Four-class confusion counts</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<td>False GO when humans say NO-GO</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+</table>
+<p>Both members must independently label at least 30 ideas (aim for 50), reconcile disagreements and report inter-rater agreement. Reserve about 30% by idea before tuning on the remainder. Count human verdicts by row and predictions by column for both configurations on the untouched split. Report the high-cost false-GO cell separately.</p>
+<p class="source">Example: <code>services/verdict/tests/test_engine.py</code>. Evaluation design: <code>docs/Phases/P12_labelling_and_tuning.md</code>.</p>
+</section>
 </body></html>
