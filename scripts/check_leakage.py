@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 
@@ -18,3 +19,34 @@ def read_reserved_ids(path: Path) -> set[str]:
     if len(ids) != len(set(ids)):
         raise ValueError("reserved idea IDs must be unique")
     return set(ids)
+
+
+def read_labelled_ids(path: Path, reserved: set[str]) -> set[str]:
+    if not path.is_file():
+        raise ValueError(f"adjudicated label file is missing: {path}")
+    seen: list[str] = []
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{path}:{line_number}: invalid JSON") from exc
+        if not isinstance(row, dict) or not isinstance(row.get("evaluation"), dict):
+            raise ValueError(f"{path}:{line_number}: missing evaluation")
+        idea_id = row["evaluation"].get("idea_id")
+        if not isinstance(idea_id, str) or not idea_id:
+            raise ValueError(f"{path}:{line_number}: missing idea_id")
+        if row.get("expected_verdict") not in {
+            "GO", "PIVOT", "NO-GO", "INSUFFICIENT_EVIDENCE"
+        }:
+            raise ValueError(f"{path}:{line_number}: missing human verdict")
+        seen.append(idea_id)
+    if len(seen) != len(set(seen)):
+        raise ValueError("adjudicated idea IDs must be unique")
+    if set(seen) != reserved:
+        raise ValueError(
+            f"adjudicated IDs differ from reserved IDs: "
+            f"missing={sorted(reserved - set(seen))}, extra={sorted(set(seen) - reserved)}"
+        )
+    return set(seen)
