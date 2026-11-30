@@ -10,7 +10,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 SOURCE = Path(__file__).with_name("review_sheet_readable.csv")
 OUTPUT = Path(__file__).with_name("review_sheet.xlsx")
-HEADERS = ["Search query", "Possible result", "Your answer: Yes/No", "Your name", "Open result", "Card ID", "Notes"]
+HEADERS = ["Search query", "Possible result", "Your answer: Yes/No", "Your name", "Open result", "Card ID", "Notes", "Human query", "Query author", "Link works Yes/No"]
 
 
 def main():
@@ -22,7 +22,7 @@ def main():
     sheet = workbook.active
     sheet.title = "Review"
     sheet.merge_cells("A1:G1")
-    sheet["A1"] = "Fill only the yellow columns: C = Yes or No, D = your name"
+    sheet["A1"] = "Complete relevance, reviewer, human query, author and link status in the yellow columns."
     sheet["A1"].font = Font(bold=True, color="FFFFFF", size=14)
     sheet["A1"].fill = PatternFill("solid", fgColor="173E35")
     sheet["A1"].alignment = Alignment(vertical="center")
@@ -39,11 +39,11 @@ def main():
     sheet.row_dimensions[4].height = 30
     previous_query = None
     for row_number, row in enumerate(rows, 5):
-        values = [row["search_query"], row["result_title"], "", "", "Open link", row["card_id"], ""]
+        values = [row["search_query"], row["result_title"], "", "", "Open link", row["card_id"], "", "", "", ""]
         for column, value in enumerate(values, 1):
             cell = sheet.cell(row_number, column, value)
             cell.alignment = Alignment(vertical="center", wrap_text=column in (1, 2, 7))
-            if column in (3, 4):
+            if column in (3, 4, 8, 9, 10):
                 cell.fill = PatternFill("solid", fgColor="FFF2B8")
             elif row["search_query"] != previous_query:
                 cell.fill = PatternFill("solid", fgColor="E8F4EE")
@@ -63,10 +63,10 @@ def main():
     validation.add(f"C5:C{len(rows) + 4}")
     sheet.conditional_formatting.add(f"C5:C{len(rows) + 4}", CellIsRule(operator="equal", formula=['"Yes"'], fill=PatternFill("solid", fgColor="C6EFCE")))
     sheet.conditional_formatting.add(f"C5:C{len(rows) + 4}", CellIsRule(operator="equal", formula=['"No"'], fill=PatternFill("solid", fgColor="FCE8E6")))
-    for column, width in {"A": 39, "B": 58, "C": 23, "D": 23, "E": 17, "F": 18, "G": 35}.items():
+    for column, width in {"A": 39, "B": 58, "C": 23, "D": 23, "E": 17, "F": 18, "G": 35, "H": 50, "I": 22, "J": 20}.items():
         sheet.column_dimensions[column].width = width
     sheet.freeze_panes = "C5"
-    sheet.auto_filter.ref = f"A4:G{len(rows) + 4}"
+    sheet.auto_filter.ref = f"A4:J{len(rows) + 4}"
     workbook.save(OUTPUT)
     print(OUTPUT)
 
