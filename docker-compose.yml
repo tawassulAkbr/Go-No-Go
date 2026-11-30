@@ -100,6 +100,9 @@ services:
     ports: ["127.0.0.1:8113:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      AGENTOPS_DATA_DIR: /data/agentops
+    volumes:
+      - agentops_data:/data
   validators:
     profiles: ["app"]
     build: { context: ., dockerfile: services/validators/Dockerfile }
@@ -144,6 +147,7 @@ services:
     ports: ["127.0.0.1:5173:8080"]
     depends_on: [gateway]
 volumes:
+  agentops_data: {}
   pgdata: {}
   qdrant: {}
   ollama_models: {}
