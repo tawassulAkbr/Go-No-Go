@@ -51,3 +51,5 @@ Run `scripts/measure_resources.ps1` while a realistic Discover plus several Vali
 - **Disk cleanup:** after saving evidence, run `docker system df`; stop the cluster when the lab is idle with `k3d cluster stop idea-validator`.
 
 After each demonstration, record the date/time, branch, commit SHA, cluster context, Jenkins build or command result, and screenshot filename here. Redact tokens, passwords, kubeconfig contents, and API keys before saving evidence.
+
+For the end-to-end lab sequence, see the [Phase 10 operator run order](operator-runbook.md).
