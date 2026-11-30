@@ -1,3 +1,7 @@
 # Phase 10 lab run order
 
 This operator checklist supplements the [evidence ledger](README.md). It describes what to verify and record; it does not claim that a Jenkins or Kubernetes run has already occurred.
+
+## 1. Prepare the lab
+
+Confirm Docker Desktop, k3d, kubectl, and the project prerequisites are ready before starting Jenkins. Keep this guide beside the Phase 10 evidence ledger.
