@@ -2,9 +2,19 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
-from jobs.evaluation.runner import Case, read_cases
+from pydantic import BaseModel, ConfigDict, Field
+
+from jobs.evaluation.runner import Evaluation
+
+
+class Candidate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: str = Field(min_length=1)
+    evaluation: Evaluation
 
 
 def read_reserved_ids(path: Path, minimum: int = 30) -> list[str]:
@@ -24,8 +34,16 @@ def read_reserved_ids(path: Path, minimum: int = 30) -> list[str]:
     return ids
 
 
-def read_candidate_cases(path: Path, reserved_ids: list[str]) -> list[Case]:
-    cases = read_cases(path)
+def read_candidate_cases(path: Path, reserved_ids: list[str]) -> list[Candidate]:
+    if not path.is_file():
+        raise ValueError(f"candidate evaluation file is missing: {path}")
+    cases = [
+        Candidate.model_validate(json.loads(line))
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    if len({case.case_id for case in cases}) != len(cases):
+        raise ValueError("candidate case IDs must be unique")
     idea_ids = [case.evaluation.idea_id for case in cases]
     if len(idea_ids) != len(set(idea_ids)):
         raise ValueError("candidate evaluations must contain one profile per idea")

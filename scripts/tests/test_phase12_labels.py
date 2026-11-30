@@ -21,6 +21,9 @@ def test_candidate_cases_must_match_reserved_ideas(tmp_path: Path):
     fixture = json.loads(Path("eval/fixtures/labelled.jsonl").read_text())
     fixture["case_id"] = "idea-1"
     fixture["evaluation"]["idea_id"] = "idea-1"
+    fixture.pop("expected_verdict")
+    fixture.pop("required_tools")
+    fixture.pop("budget_used")
     path = tmp_path / "candidates.jsonl"
     path.write_text(json.dumps(fixture) + "\n")
     assert read_candidate_cases(path, ["idea-1"])[0].evaluation.idea_id == "idea-1"
