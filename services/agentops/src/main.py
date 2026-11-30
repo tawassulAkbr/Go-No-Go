@@ -155,19 +155,29 @@ async def report_ingestion_drift(request: IngestionDriftRequest) -> dict[str, An
     except httpx.HTTPError as exc:
         raise HTTPException(503, "Knowledge base stats unavailable") from exc
 
-    previous = store.latest_drift()
-    traces = [
-        record for run in store.runs(limit=500) for record in store.trace(run["run_id"])
-    ]
+    report_date = datetime.now(timezone.utc).date().isoformat()
+    previous = store.previous_drift(report_date)
+    traces = store.traces_since((previous or {}).get("created_at"))
     verdicts = _distribution(traces)
+    newest_by_source = stats.get("newest_by_source", {})
+    today = datetime.now(timezone.utc).date()
+    age_by_source = {}
+    for source, fetched_at in newest_by_source.items():
+        try:
+            age_by_source[source] = (
+                today - datetime.fromisoformat(fetched_at).date()
+            ).days
+        except ValueError:
+            age_by_source[source] = None
     report = {
-        "date": datetime.now(timezone.utc).date().isoformat(),
+        "date": report_date,
         "run_id": request.run_id,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "cards": stats["cards"],
         "freshness": {
             "newest_fetched_at": stats.get("newest_fetched_at"),
-            "newest_by_source": stats.get("newest_by_source", {}),
+            "newest_by_source": newest_by_source,
+            "age_days_by_source": age_by_source,
             "stale_percent": stats.get("stale_percent", 0),
         },
         "niches": stats["niches"],
