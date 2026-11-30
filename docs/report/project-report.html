@@ -123,4 +123,43 @@
 <p>Both members must independently label at least 30 ideas (aim for 50), reconcile disagreements and report inter-rater agreement. Reserve about 30% by idea before tuning on the remainder. Count human verdicts by row and predictions by column for both configurations on the untouched split. Report the high-cost false-GO cell separately.</p>
 <p class="source">Example: <code>services/verdict/tests/test_engine.py</code>. Evaluation design: <code>docs/Phases/P12_labelling_and_tuning.md</code>.</p>
 </section>
+<section><div class="folio">CS4032 &middot; PROJECT REPORT &nbsp; / &nbsp; 5</div>
+<h2>Knowledge base</h2>
+<table>
+<caption>Public snapshot, counted directly from the compressed JSONL</caption>
+<tr>
+<th>Source</th>
+<th>Cards</th>
+<th>Signal represented</th>
+</tr>
+<tr>
+<td>RubyGems</td>
+<td>850</td>
+<td>Ruby ecosystem packages</td>
+</tr>
+<tr>
+<td>Hacker News</td>
+<td>847</td>
+<td>Community posts and linked projects</td>
+</tr>
+<tr>
+<td>crates.io</td>
+<td>600</td>
+<td>Rust ecosystem packages</td>
+</tr>
+<tr>
+<td>
+<b>Total</b>
+</td>
+<td>
+<b>2,297</b>
+</td>
+<td>Three platforms</td>
+</tr>
+</table>
+<p>The November Compose ingestion recorded 2,297 stored cards. Replaying the same input inserted zero new cards. Qdrant held 2,433 points because retrieval operates on chunks. These units matter when comparing database and vector index sizes.</p>
+<p>The search path combines BM25 with a 512-dimensional hashed-vector search, fuses ranks by reciprocal rank and reranks the top 30 chunks using a packaged cross-encoder. Responses retain the chunk ID, card ID and source URL so downstream scoring can cite retrieved material.</p>
+<p>A snapshot keyword run returned five items for each of the 20 written queries. The local KB service also returned three hits to a live search request. Result counts establish that retrieval ran. Relevance still requires human judgments over the 160 candidates. Recall@5, mean reciprocal rank and nDCG@10 remain unavailable for keyword, vector, hybrid and reranked retrieval. Compare all four modes on the same queries after review.</p>
+<p class="source">Corpus: <code>data/snapshot/cards.jsonl.gz</code>. Retrieval: <code>docs/decisions/002-hybrid-retrieval.md</code>, <code>eval/retrieval/review_sheet.csv</code>, and <code>docs/evidence/phase0-8/status.md</code>.</p>
+</section>
 </body></html>
