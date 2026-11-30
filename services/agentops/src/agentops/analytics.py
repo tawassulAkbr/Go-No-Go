@@ -1,8 +1,10 @@
 """Dashboard summaries assembled from traces and Prometheus text exposition."""
 
+import json
 import os
 import re
 from collections import defaultdict
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -86,6 +88,49 @@ def trace_metrics(store: TraceStore) -> dict[str, Any]:
     }
 
 
+def budget_metrics(store: TraceStore) -> dict[str, Any]:
+    budget_path = os.getenv("BUDGETS_PATH", "/app/config/budgets.yaml")
+    try:
+        caps = json.loads(Path(budget_path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        caps = {}
+    runs = store.runs(limit=500)
+    spend_by_run: dict[str, dict[str, Any]] = {}
+    stopped_at_budget = asked_user = 0
+    for run in runs:
+        run_id = run["run_id"]
+        records = store.trace(run_id)
+        snapshot: dict[str, Any] = {}
+        for record in records:
+            step = str(record.get("step", "")).casefold()
+            if step == "stopped_at_budget":
+                stopped_at_budget += 1
+            if step in {"needs_answer", "needs_approval"}:
+                asked_user += 1
+            output = record.get("output")
+            if isinstance(output, dict) and isinstance(output.get("budget"), dict):
+                snapshot = output["budget"]
+        cost = float(snapshot.get("cost_usd", 0))
+        tokens = int(snapshot.get("tokens", 0))
+        pages = int(snapshot.get("pages", 0))
+        steps = int(snapshot.get("steps", 0))
+        spend_by_run[run_id] = {
+            "cost_usd": cost,
+            "cost_cap_usd": int(caps.get("cost_micro_per_run", 0)) / 1_000_000,
+            "tokens": tokens,
+            "token_cap": caps.get("llm_tokens_per_run"),
+            "pages": pages,
+            "page_cap": caps.get("pages_per_run"),
+            "steps": steps,
+            "step_cap": caps.get("steps_per_run"),
+        }
+    return {
+        "spend_vs_cap": spend_by_run,
+        "stopped_at_budget": stopped_at_budget,
+        "asked_user": asked_user,
+    }
+
+
 def service_metrics(samples: list[tuple[str, dict[str, str], float]]) -> dict[str, Any]:
     fallbacks = sum(
         value for name, _, value in samples if name == "scorer_fallbacks_total"
@@ -107,6 +152,7 @@ def service_metrics(samples: list[tuple[str, dict[str, str], float]]) -> dict[st
 async def dashboard_data(store: TraceStore) -> dict[str, Any]:
     return {
         **trace_metrics(store),
+        **budget_metrics(store),
         **service_metrics(await scrape_metrics()),
         "latest_drift": store.latest_drift(),
     }
