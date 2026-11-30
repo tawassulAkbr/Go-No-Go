@@ -91,6 +91,29 @@ test('validates through clarification and shows the engine missing-evidence resu
   expect(fetchMock).toHaveBeenCalledWith('/api/runs/run-1/answer', expect.objectContaining({ method: 'POST' }))
 })
 
+test('explains why passed hard gates cannot replace unavailable dimension scores', async () => {
+  const unavailable = {
+    ...insufficient,
+    gates: Object.fromEntries(['evidence', 'feasibility', 'risk', 'duplicate'].map(key => [key, { status: 'pass', reason: 'Gate passed', detail: {} }])),
+    scores: dimensions.map(score => ({ ...score, reason: 'Scoring service unavailable; no validated evidence-backed score' })),
+    missing_evidence: ['two or more dimensions abstained; gather cited scores'],
+  }
+  apiMock({
+    'POST /api/validate': () => json({ run_id: 'run-1', state: 'needs_answer', question: 'Who will use this first?' }),
+    'POST /api/runs/run-1/answer': () => json({ run_id: 'run-1', state: 'done', idea: 'Study planner', idea_id: 'idea-1', version: 1, verdict: unavailable, results: [card] }),
+    'GET /api/ideas': () => json([{ idea_id: 'idea-1', version: 1, body: { name: 'Study planner', description: 'A study planner for students.', evidence: [card], run_id: 'run-1' }, verdicts: [unavailable] }]),
+  })
+  render(<App />); await signIn()
+  fireEvent.click(screen.getAllByRole('button', { name: /validate/i })[0])
+  fireEvent.change(screen.getByLabelText(/Your idea/), { target: { value: 'A study planner for university students.' } })
+  fireEvent.click(screen.getByRole('button', { name: /start validation/i }))
+  fireEvent.change(await screen.findByLabelText('Who will use this first?'), { target: { value: 'University students' } })
+  fireEvent.click(screen.getByRole('button', { name: /continue to verdict engine/i }))
+  await screen.findByText(/All six dimension scores are unavailable because the scoring service failed/i)
+  expect(screen.getByText(/Passing the evidence, feasibility, and risk checks does not score those dimensions/i)).toBeTruthy()
+  expect(screen.getByText('Restore the scoring service, then revalidate to generate cited dimension scores.')).toBeTruthy()
+})
+
 test('saves the edited profile through the authenticated profile endpoint', async () => {
   const fetchMock = apiMock({ 'PUT /api/profile': body => json({ ...profile, hours_per_week: body?.hours_per_week }) })
   render(<App />); await signIn()
