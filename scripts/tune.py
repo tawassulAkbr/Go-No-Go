@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from collections import defaultdict
+from collections import Counter, defaultdict
 from itertools import product
 from pathlib import Path
 
@@ -144,7 +144,7 @@ def tune_cases(cases: list[Case], baseline: VerdictConfig, seed: int = 2026) -> 
     )
     holdout_before = evaluate_config(holdout, baseline)
     holdout_after = evaluate_config(holdout, proposal)
-    return {
+    report = {
         "seed": seed,
         "train_idea_ids": sorted(case.evaluation.idea_id for case in train),
         "holdout_idea_ids": sorted(case.evaluation.idea_id for case in holdout),
@@ -155,4 +155,57 @@ def tune_cases(cases: list[Case], baseline: VerdictConfig, seed: int = 2026) -> 
         "proposal_holdout": holdout_after,
         "holdout_regressed": holdout_after["objective"] < holdout_before["objective"],
         "proposal": proposal.model_dump(mode="json"),
+    }
+    if len(cases) < 50:
+        counts = Counter(case.expected_verdict for case in cases)
+        if min(counts.values()) >= 5:
+            report["cross_validation"] = cross_validate(cases, baseline, seed=seed)
+        else:
+            report["cross_validation"] = {
+                "available": False,
+                "reason": "each verdict class needs five cases for five-fold cross-validation",
+            }
+    return report
+
+
+def cross_validate(
+    cases: list[Case], baseline: VerdictConfig, folds: int = 5, seed: int = 2026
+) -> dict[str, object]:
+    if folds < 2:
+        raise ValueError("cross-validation needs at least two folds")
+    by_label: dict[str, list[Case]] = defaultdict(list)
+    for case in cases:
+        by_label[case.expected_verdict].append(case)
+    if any(len(group) < folds for group in by_label.values()):
+        raise ValueError(f"each verdict class needs at least {folds} cases for cross-validation")
+    partitions: list[list[Case]] = [[] for _ in range(folds)]
+    rng = random.Random(seed)
+    for label in sorted(by_label):
+        group = sorted(by_label[label], key=lambda case: case.case_id)
+        rng.shuffle(group)
+        for index, case in enumerate(group):
+            partitions[index % folds].append(case)
+    measured = []
+    for fold in range(folds):
+        train = [case for index, group in enumerate(partitions) if index != fold for case in group]
+        proposal, _ = select_best_config(train, threshold_candidates(baseline), baseline)
+        proposal, _ = select_best_config(
+            train, [proposal, *weight_candidates(proposal)], baseline
+        )
+        metrics = evaluate_config(partitions[fold], proposal)
+        measured.append(
+            {
+                "fold": fold + 1,
+                "idea_ids": sorted(case.evaluation.idea_id for case in partitions[fold]),
+                "accuracy": metrics["accuracy"],
+                "false_go_on_no_go": metrics["false_go_on_no_go"],
+                "objective": metrics["objective"],
+            }
+        )
+    accuracies = [item["accuracy"] for item in measured]
+    return {
+        "folds": measured,
+        "mean_accuracy": sum(accuracies) / folds,
+        "min_accuracy": min(accuracies),
+        "max_accuracy": max(accuracies),
     }
