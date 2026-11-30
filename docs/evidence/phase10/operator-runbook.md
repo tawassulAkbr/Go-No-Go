@@ -81,3 +81,7 @@ Run the network policy verifier in the k3d context. Record the ordinary pod deni
 ## 20. Name evidence artifacts
 
 Use filenames that include the date, branch, short SHA, and requirement (for example `2026-11-30-phase10-<sha>-jenkins-green.png`). Redact all secrets before saving.
+
+## 21. Close the lab cleanly
+
+After saving evidence, inspect `docker system df` and stop the k3d cluster when idle. Keep the Jenkins home volume only if the team still needs the local job history.
