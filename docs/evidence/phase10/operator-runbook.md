@@ -53,3 +53,7 @@ A successful `kubectl apply` is not sufficient evidence. Capture the deployment 
 ## 13. Understand rollback scope
 
 Rollback inspects current Deployment images and undoes only workloads still using the failed tag. Review its output and rollout status; do not treat the attempted command as proof of recovery.
+
+## 14. Supply reviewed evaluation data
+
+Create `eval-labels` with the reviewed `labelled.jsonl` key and `eval-baseline` with `baseline.json`. Keep the actual source data under the project’s review and privacy rules.
