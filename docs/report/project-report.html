@@ -247,4 +247,35 @@
 <p>The sampling procedure uses <code>scripts/measure_resources.ps1</code> to capture <code>kubectl top pods --containers</code> every 10 seconds for 10 minutes during Discover, several Validate runs and k6 traffic. Retain raw samples and workload details per container. Compare typical use to requests and peak use to limits. Repeat the scorer measurement under at least 50 score calls before proposing values.</p>
 <p class="source">Deployment: <code>Jenkinsfile</code> and <code>k8s/base/</code>. Cluster observations and outstanding workload measurements: <code>docs/evidence/phase0-5/k3d-2026-11-29.md</code> and <code>docs/evidence/phase10/README.md</code>.</p>
 </section>
+<section><div class="folio">CS4032 &middot; PROJECT REPORT &nbsp; / &nbsp; 9</div>
+<h2>Known limits and next steps</h2>
+<table>
+<tr>
+<th>Open question</th>
+<th>Evidence needed to close it</th>
+</tr>
+<tr>
+<td>Does the verdict agree with both reviewers?</td>
+<td>Reserve evaluation IDs, label independently, adjudicate disagreements, check leakage and publish paired held-out matrices. Report class counts and false GO errors.</td>
+</tr>
+<tr>
+<td>Does hybrid search improve relevance?</td>
+<td>Finish the candidate review and compare all four retrieval modes. Inspect empty queries and the causes of the zero cited gaps before demonstrating ranked ideas.</td>
+</tr>
+<tr>
+<td>Does fine-tuning improve scoring?</td>
+<td>Freeze data splits, train on GPU, checksum the export and run the three-model comparison. Inspect a case where tuning did not help. Use separate validation data for checkpoint selection to keep the final test set untouched.</td>
+</tr>
+<tr>
+<td>Can a user complete a supported decision?</td>
+<td>Demonstrate a cited verdict, accepted or rejected challenge and a supported version-two what-if with a usable model on the target cluster.</td>
+</tr>
+<tr>
+<td>Can the team operate the deployment?</td>
+<td>Capture full-cluster rollout, failure and rollback, HPA under load, resource samples and successive nightly drift results. Complete a fresh-clone walkthrough on the second workstation.</td>
+</tr>
+</table>
+<p>Package the verified results with the required screenshots, reviewed decisions and AI-usage log. Each member must check the contribution table against Git history and provide their own signature before final submission.</p>
+<p class="source">Submission checklist: <code>docs/Phases/P13_report_and_submission.md</code>. For this draft, reproduce the calculation and automated checks from the files cited in each section.</p>
+</section>
 </body></html>
