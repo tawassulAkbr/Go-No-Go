@@ -123,3 +123,11 @@ def test_original_ai_query_cannot_be_imported_as_human_written(tmp_path, monkeyp
         writer.writerows(rows)
     with pytest.raises(ValueError, match="human query rewrite"):
         import_review.import_rows(answers, candidates_path=candidates)
+
+
+def test_status_reports_unfinished_fields_without_importing(tmp_path, monkeypatch):
+    answers, _ = fixture(tmp_path, monkeypatch)
+    status = import_review.review_status(answers)
+    assert status["queries"] == 1
+    assert status["candidate_rows"] == 2
+    assert all(value == 0 for key, value in status.items() if key.startswith("missing_"))

@@ -148,10 +148,28 @@ def import_rows(
     return output
 
 
+def review_status(path: Path = SHEET) -> dict[str, int]:
+    rows = list(read_sheet(path))
+    checks = {
+        "link": lambda row: row["link_works"] is None or str(row["link_works"]).strip().lower() in {"yes", "no"},
+        "relevance": lambda row: str(row["your_answer_yes_no"]).strip().lower() in {"yes", "no"},
+        "reviewer": lambda row: bool(str(row["your_name"]).strip()),
+        "human_query": lambda row: bool(str(row["human_query"]).strip()) and row["human_query"].strip() != row["search_query"].strip(),
+        "query_author": lambda row: bool(str(row["query_author"]).strip()),
+    }
+    missing = {f"missing_{name}": sum(not check(row) for row in rows) for name, check in checks.items()}
+    return {"queries": len({row["search_query"] for row in rows}),
+            "candidate_rows": len(rows), **missing}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("sheet", nargs="?", type=Path, default=SHEET)
+    parser.add_argument("--status", action="store_true", help="Show unfinished human review fields without changing labels")
     args = parser.parse_args()
+    if args.status:
+        print(json.dumps(review_status(args.sheet), indent=2))
+        return
     rows = import_rows(args.sheet)
     QUERIES.write_text(
         "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
