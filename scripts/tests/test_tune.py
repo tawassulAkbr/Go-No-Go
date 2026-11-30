@@ -7,6 +7,7 @@ from scripts.tune import (
     evaluate_config,
     read_reviewed_cases,
     safety_metrics,
+    select_best_config,
     stratified_holdout,
     threshold_candidates,
     weight_candidates,
@@ -93,3 +94,17 @@ def test_weight_candidates_transfer_five_points_within_one_goal():
         assert len(changed_goals) == 1
         assert sum(candidate.weights[changed_goals[0]].values()) == 100
         assert candidate.thresholds == config.thresholds
+
+
+def test_equal_candidates_prefer_unchanged_config(tmp_path: Path):
+    fixture = json.loads(Path("eval/fixtures/labelled.jsonl").read_text())
+    path = tmp_path / "one.jsonl"
+    path.write_text(json.dumps(fixture) + "\n")
+    from jobs.evaluation.runner import read_cases
+
+    baseline = load_config()
+    chosen, metrics = select_best_config(
+        read_cases(path), threshold_candidates(baseline), baseline
+    )
+    assert chosen.thresholds == baseline.thresholds
+    assert metrics["accuracy"] == 1
