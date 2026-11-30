@@ -265,7 +265,7 @@ def prepare(
         remaining_ids[: max(0, desired_test_ideas - len(checked_ids))]
     )
     fit_ids = [idea_id for idea_id in remaining_ids if idea_id not in test_ids]
-    validation_ids = set(fit_ids[:max(1, round(len(fit_ids) * 0.1))])
+    validation_ids = set(fit_ids[: max(1, round(len(fit_ids) * 0.1))])
     validation = [row for key in sorted(validation_ids) for row in by_idea[key]]
     if not validation:
         raise ValueError("need independent validation ideas for checkpoint selection")
@@ -288,7 +288,11 @@ def prepare(
             f"need at least 300 training examples after splitting; found {len(train)}"
         )
     output_dir.mkdir(parents=True, exist_ok=True)
-    for name, values in (("train.jsonl", train), ("validation.jsonl", validation), ("test.jsonl", test)):
+    for name, values in (
+        ("train.jsonl", train),
+        ("validation.jsonl", validation),
+        ("test.jsonl", test),
+    ):
         (output_dir / name).write_text(
             "".join(json.dumps(v, ensure_ascii=False) + "\n" for v in values),
             encoding="utf-8",

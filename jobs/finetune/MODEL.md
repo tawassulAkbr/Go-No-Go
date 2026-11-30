@@ -19,3 +19,9 @@ Get-FileHash .\model.gguf -Algorithm SHA256
 ```
 
 The model import helper mounts the `scorer-models` PVC without internet access. After the verified GGUF is copied, register it in Ollama with a Modelfile (`FROM /models/model.gguf`) and `ollama create phase8-scorer -f /models/Modelfile`. See `k8s/model-import-pod.yaml` and the Phase 8 instructions in the project README.
+
+## Workstation verification on 2026-12-01
+
+Checked against dev commit `aa0bf35`. Dataset preparation stopped at the empty P12 reservation list. The checkout had no source annotations or prepared splits. The comparison command stopped while opening `jobs/finetune/data/test.jsonl` before any model calls. Windows reported Intel UHD Graphics, and the local training command exited at its GPU dependency check. The GitHub releases API returned zero published releases for this repository.
+
+The two members must reserve their P12 ideas and check at least 60 training-project examples between them. After exporting the split, use the training and validation files in the GPU notebook and keep the checked test examples for the three-model comparison. Release identity, training loss, comparison metrics and the error analysis remain pending.
