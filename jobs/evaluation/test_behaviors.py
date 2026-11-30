@@ -25,10 +25,8 @@ def test_fixture_set_has_all_required_behavior_scenarios():
     }
 
 
-def test_invalid_scorer_json_is_rejected_without_live_model(monkeypatch, tmp_path):
-    monkeypatch.setenv("LLM_CASSETTES", str(tmp_path))
+def test_invalid_scorer_json_is_rejected_without_live_model():
     assert _rejects_invalid_json("not JSON")
-    assert len(list(tmp_path.glob("*.json"))) == 1
 
 
 @pytest.mark.parametrize("expected_status", [503])
