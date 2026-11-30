@@ -26,7 +26,7 @@ jobs:
     - run: ruff check libs services jobs
     - run: mypy libs/contracts/src libs/platform_stub/src libs/tracing/src
     - run: mypy --explicit-package-bases services/verdict/src
-    - run: python -m pytest --import-mode=importlib libs/contracts libs/platform_stub libs/tracing services jobs/ingestion jobs/finetune/tests jobs/evaluation/tests eval/retrieval/test_metrics.py eval/retrieval/test_import_review.py scripts/tests --cov=services.verdict.src.engine --cov-branch --cov-fail-under=98 -q
+    - run: python -m pytest --import-mode=importlib libs/contracts libs/platform_stub libs/tracing services jobs/ingestion jobs/evaluation jobs/finetune/tests eval/retrieval/test_metrics.py eval/retrieval/test_import_review.py scripts/tests --cov=services.verdict.src.engine --cov-branch --cov-fail-under=98 -q
     - name: Retrieval quality gate
       run: |
         if [ -f eval/retrieval/baseline.json ]; then
@@ -55,10 +55,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [gateway, ui, profile, orchestrator, scouts, tools, kb, analyst, ideation, validators, scorer, verdict, critic, agentops, ingestion]
+        service: [gateway, ui, profile, orchestrator, scouts, tools, kb, analyst, ideation, validators, scorer, verdict, critic, agentops, ingestion, evaluation]
     steps:
     - uses: actions/checkout@v4
-    - run: docker build -f ${{ matrix.service == 'ingestion' && 'jobs' || 'services' }}/${{ matrix.service }}/Dockerfile -t ${{ matrix.service }}:${{ github.sha }} .
+    - run: docker build -f ${{ (matrix.service == 'ingestion' || matrix.service == 'evaluation') && 'jobs' || 'services' }}/${{ matrix.service }}/Dockerfile -t ${{ matrix.service }}:${{ github.sha }} .
     - uses: aquasecurity/trivy-action@v0.36.0
       with:
         image-ref: ${{ matrix.service }}:${{ github.sha }}
@@ -74,6 +74,7 @@ jobs:
         curl -fsSLo kubeconform.tar.gz https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
         tar xzf kubeconform.tar.gz kubeconform
         kubectl kustomize k8s/overlays/local | ./kubeconform -strict -ignore-missing-schemas -summary
+        ./kubeconform -strict -ignore-missing-schemas -summary k8s/base/evaluation-job.yaml
   secrets:
     runs-on: ubuntu-latest
     permissions:

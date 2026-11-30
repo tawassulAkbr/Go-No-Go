@@ -15,7 +15,7 @@ import re
 import time
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from uuid import uuid4
 
 import httpx
@@ -30,6 +30,8 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
 PROFILE_URL = os.getenv("PROFILE_URL", "http://profile:8000").rstrip("/")
 ORCHESTRATOR_URL = os.getenv("ORCHESTRATOR_URL", "http://orchestrator:8000").rstrip("/")
 VERDICT_URL = os.getenv("VERDICT_URL", "http://verdict:8000").rstrip("/")
+IDEATION_URL = os.getenv("IDEATION_URL", "http://ideation:8000").rstrip("/")
+ANALYST_URL = os.getenv("ANALYST_URL", "http://analyst:8000").rstrip("/")
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379")
 JWT_SECRET = os.getenv("JWT_SECRET", "development-only-change-me")
 JWT_TTL_SECONDS = int(os.getenv("JWT_TTL_SECONDS", "3600"))
@@ -73,6 +75,11 @@ class DiscoverRequest(StrictModel):
     deep_search: bool = False
 
 
+class DiscoverIdeasRequest(StrictModel):
+    niche: str = Field(min_length=2, max_length=200)
+    approve_budget: bool = False
+
+
 class ValidateRequest(StrictModel):
     idea: str = Field(min_length=8, max_length=2000)
     audience: str | None = Field(default=None, max_length=300)
@@ -100,6 +107,7 @@ class ChallengeRequest(StrictModel):
 
 class WhatIfRequest(StrictModel):
     change: str | None = Field(default=None, max_length=500)
+    apply: bool = False
 
 
 class IdeaWrite(StrictModel):
@@ -125,11 +133,11 @@ class RateLimiter:
         self.client = client
 
     def hit(self, key: str, limit: int, seconds: int) -> int:
-        count = self.client.incr(key)
+        count = cast(int, self.client.incr(key))
         if count == 1:
             self.client.expire(key, seconds)
         if count > limit:
-            ttl = max(1, self.client.ttl(key))
+            ttl = max(1, cast(int, self.client.ttl(key)))
             raise HTTPException(
                 429, "Rate limit exceeded", headers={"Retry-After": str(ttl)}
             )
@@ -239,12 +247,12 @@ async def call_service(
 def emit(run_id: str, event: str, data: dict[str, Any]) -> str:
     client = redis_client()
     stream = f"run:{run_id}:events"
-    event_id = client.xadd(
+    event_id = cast(str, client.xadd(
         stream,
         {"event": event, "data": json.dumps(data, separators=(",", ":"))},
         maxlen=1000,
         approximate=True,
-    )
+    ))
     client.expire(stream, 86400)
     return event_id
 
@@ -256,7 +264,7 @@ def save_run_state(run_id: str, state: dict[str, Any]) -> None:
 
 
 def read_run_state(run_id: str, user_id: str) -> dict[str, Any]:
-    raw = redis_client().get(f"run:{run_id}:state")
+    raw = cast(str | None, redis_client().get(f"run:{run_id}:state"))
     if not raw:
         raise HTTPException(404, "Run not found or expired")
     state = json.loads(raw)
@@ -590,6 +598,83 @@ async def discover(body: DiscoverRequest, user: dict[str, str] = Depends(current
     return run_state
 
 
+@app.post("/discover/ideas")
+async def discover_ideas(
+    body: DiscoverIdeasRequest, user: dict[str, str] = Depends(current_user)
+):
+    if not body.approve_budget:
+        raise HTTPException(402, "Approve the configured model budget to generate ideas")
+    profile = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/profile")
+    niche_data = await call_service(ANALYST_URL, "GET", "/niches")
+    query = body.niche.casefold().strip()
+    selected = next(
+        (
+            item for item in niche_data.get("niches", [])
+            if query == str(item.get("id", "")).casefold()
+            or query in str(item.get("name", "")).casefold()
+        ),
+        None,
+    )
+    if not selected:
+        raise HTTPException(422, "Choose a niche name from the project snapshot")
+    gap_data = await call_service(
+        ANALYST_URL, "GET", "/gaps", params={"niche": selected["id"]}
+    )
+    cards = {str(row.get("id")): row for row in market_cards()}
+    evidence_ids: set[str] = set()
+    chosen_gaps = []
+    for gap in gap_data.get("gaps", []):
+        ids = set(gap.get("evidence_ids", []))
+        card_ids = {str(item).split("#", 1)[0] for item in ids}
+        if not ids or not card_ids <= cards.keys() or len(evidence_ids | ids) > 300:
+            continue
+        evidence_ids.update(ids)
+        chosen_gaps.append(gap)
+        if len(chosen_gaps) >= 100:
+            break
+    if not chosen_gaps:
+        raise HTTPException(422, "No recurring, source-cited gaps are available for this niche")
+    evidence = []
+    for evidence_id in sorted(evidence_ids):
+        row = cards[evidence_id.split("#", 1)[0]]
+        evidence.append(
+            {
+                "evidence_id": evidence_id,
+                "card_id": row["id"],
+                "quote": str(row.get("text") or row.get("summary") or row["name"])[:4000],
+                "url": row["url"],
+            }
+        )
+    run_id = str(uuid4())
+    result = await call_service(
+        IDEATION_URL,
+        "POST",
+        "/discover",
+        json_body={
+            "run_id": run_id,
+            "niche": selected["name"],
+            "profile": {
+                key: profile.get(key)
+                for key in (
+                    "skills", "hours_per_week", "weeks_available", "team_size", "compute", "goal"
+                )
+                if profile.get(key) is not None
+            },
+            "gaps": chosen_gaps,
+            "evidence": evidence,
+            "budget_approved": True,
+        },
+    )
+    result.update({"run_id": run_id, "niche": selected["name"], "evidence": evidence})
+    save_run_state(
+        run_id,
+        {"run_id": run_id, "user_id": user["id"], "mode": "discover_ideas", **result},
+    )
+    emit(run_id, "done", {"workflow": "discover_ideas", "state": result["state"]})
+    RUNS.labels("discover").inc()
+    return result
+
+
 @app.post("/validate")
 async def validate(body: ValidateRequest, user: dict[str, str] = Depends(current_user)):
     RUNS.labels("validate").inc()
@@ -795,13 +880,6 @@ async def what_if(
     )
     run_id = latest.get("body", {}).get("run_id")
     state = await owned_run(run_id, user["id"]) if run_id else None
-    if state and state.get("phase") == "CARD":
-        state = await call_service(
-            ORCHESTRATOR_URL,
-            "POST",
-            f"/runs/{run_id}/recompute",
-            json_body={"user_id": user["id"], "answer": body.change or ""},
-        )
     evaluation = (state or {}).get("evaluation")
     if not evaluation:
         return {
@@ -809,6 +887,39 @@ async def what_if(
             "reason": "No evidence-backed scores are available for a what-if calculation.",
         }
     proposal = await call_service(VERDICT_URL, "POST", "/whatif", json_body=evaluation)
+    if body.apply:
+        if not proposal:
+            raise HTTPException(409, "The verdict engine has no supported GO scenario to apply")
+        if not body.change or not body.change.strip():
+            raise HTTPException(422, "A specific what-if change is required to create a version")
+        if not state or state.get("phase") != "CARD":
+            raise HTTPException(409, "The source validation run is not ready to create a new version")
+        if proposal.get("change") != body.change:
+            raise HTTPException(409, "Apply the exact change proposed by the verdict engine")
+        updated = await call_service(
+            ORCHESTRATOR_URL,
+            "POST",
+            f"/runs/{run_id}/recompute",
+            json_body={"user_id": user["id"], "answer": body.change},
+        )
+        if updated.get("state") != "done" or not updated.get("verdict"):
+            raise HTTPException(409, "The scenario run did not produce a new verdict")
+        response = await call_service(
+            PROFILE_URL,
+            "GET",
+            f"/users/{user['id']}/ideas/{idea_id}/versions",
+        )
+        latest = max(response, key=lambda row: row.get("version", 0))
+        return {
+            "available": True,
+            "proposal": proposal,
+            "requested_change": body.change,
+            "applied": True,
+            "idea_id": idea_id,
+            "version": latest.get("version"),
+            "verdict": updated.get("verdict"),
+            "run_id": updated.get("run_id"),
+        }
     return {
         "available": proposal is not None,
         "proposal": proposal,
@@ -830,7 +941,7 @@ async def challenge(
         raise HTTPException(409, "Idea has no validation evidence")
     state = await owned_run(run_id, user["id"])
     rows = state.get("results", [])
-    score = next(
+    score: dict[str, Any] = next(
         (
             r
             for r in state.get("evaluation", {}).get("scores", [])
@@ -850,7 +961,24 @@ async def challenge(
         json_body={"run_id": run_id, "claims": [claim], "evidence": rows},
     )
     reviewed = result["claims"][0]
-    return {**reviewed, "message": reviewed["reason"]}
+    response = {**reviewed, "message": reviewed["reason"]}
+    if reviewed.get("status") == "supported":
+        evaluation = state.get("evaluation")
+        if evaluation:
+            challenged = dict(evaluation)
+            accepted = list(challenged.get("accepted_objections", []))
+            accepted.append(body.dimension)
+            challenged["accepted_objections"] = accepted
+            verdict = await call_service(
+                VERDICT_URL, "POST", "/verdict", json_body=challenged
+            )
+            state["evaluation"]["accepted_objections"] = accepted
+            state["verdict"] = verdict
+            save_run_state(run_id, state)
+            await call_service(PROFILE_URL, "POST", "/verdicts", json_body=verdict)
+            response["verdict"] = verdict
+            response["penalty_applied_by"] = "M11"
+    return response
 
 
 @app.get("/runs/{run_id}/approvals")

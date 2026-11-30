@@ -84,8 +84,10 @@ def test_jwt_round_trip_and_tampering_are_rejected(monkeypatch):
     monkeypatch.setattr(gateway, "JWT_SECRET", "test-secret")
     token = gateway.issue_token({"id": "student-1", "email": "student@example.edu"})
     assert gateway.token_payload(token)["sub"] == "student-1"
+    head, body, signature = token.split(".")
+    changed_signature = ("A" if signature[0] != "A" else "B") + signature[1:]
     with pytest.raises(gateway.HTTPException) as error:
-        gateway.token_payload(token[:-1] + ("A" if token[-1] != "A" else "B"))
+        gateway.token_payload(f"{head}.{body}.{changed_signature}")
     assert error.value.status_code == 401
 
 
@@ -160,9 +162,79 @@ def test_deep_discovery_records_zero_cost_approval_without_claiming_online_colle
     assert gateway.read_run_state(response.json()["run_id"], "student-1")["approval_id"] == "approval-1"
 
 
+def test_authenticated_phase9_discover_uses_profile_snapshot_niche_and_gap_evidence(client, monkeypatch):
+    async def fake_call(_base, method, path, *, json_body=None, params=None):
+        if method == "GET" and path == "/users/student-1/profile":
+            return {"skills": ["python"], "hours_per_week": 5, "weeks_available": 8, "team_size": 1, "compute": "laptop", "goal": "portfolio"}
+        if method == "GET" and path == "/niches":
+            return {"niches": [{"id": "niche_1", "name": "Research Tools"}]}
+        if method == "GET" and path == "/gaps":
+            assert params == {"niche": "niche_1"}
+            return {"gaps": [{"gap_id": "gap_1", "niche": "niche_1", "description": "Interview scheduling is difficult", "evidence_ids": ["card-1#c0", "card-2#c0"], "strength": 2}]}
+        if method == "POST" and path == "/discover":
+            assert json_body["budget_approved"] is True
+            assert {row["evidence_id"] for row in json_body["evidence"]} == {"card-1#c0", "card-2#c0"}
+            return {"state": "ready_for_validation", "results": [], "debate": []}
+        raise AssertionError((method, path, params))
+
+    monkeypatch.setattr(gateway, "call_service", fake_call)
+    monkeypatch.setattr(gateway, "market_cards", lambda: [
+        {"id": "card-1", "text": "Research interviews are difficult", "url": "https://example.org/one", "name": "One"},
+        {"id": "card-2", "text": "Scheduling interviews is difficult", "url": "https://example.org/two", "name": "Two"},
+    ])
+    token = gateway.issue_token({"id": "student-1", "email": "student@example.edu"})
+    response = client.post(
+        "/discover/ideas",
+        json={"niche": "research", "approve_budget": True},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["niche"] == "Research Tools"
+
+
+def test_phase9_discover_requires_explicit_model_budget_approval(client):
+    token = gateway.issue_token({"id": "student-1", "email": "student@example.edu"})
+    response = client.post(
+        "/discover/ideas",
+        json={"niche": "research", "approve_budget": False},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 402
+
+
 def test_run_state_is_not_visible_to_another_account(client):
     gateway.save_run_state("private-run", {"run_id": "private-run", "user_id": "student-1", "state": "done"})
     other = gateway.issue_token({"id": "student-2", "email": "other@example.edu"})
     response = client.get("/runs/private-run", headers={"Authorization": f"Bearer {other}"})
     assert response.status_code == 404
+
+
+def test_whatif_proposal_can_be_applied_as_a_revalidated_version(client, monkeypatch):
+    history = [{"idea_id": "idea-1", "version": 1, "body": {"run_id": "run-1"}, "verdicts": []}]
+
+    async def fake_call(_base, method, path, *, json_body=None, params=None):
+        if method == "GET" and path == "/users/student-1/ideas/idea-1/versions":
+            return history
+        if method == "POST" and path == "/whatif":
+            return {"change": "Raise demand_pain by +1 to 4", "new_score": 72, "new_verdict": "GO"}
+        if method == "POST" and path == "/runs/run-1/recompute":
+            assert json_body["answer"] == "Raise demand_pain by +1 to 4"
+            history.insert(0, {"idea_id": "idea-1", "version": 2, "body": {"run_id": "run-2"}, "verdicts": []})
+            return {"run_id": "run-2", "state": "done", "verdict": {"verdict": "GO"}}
+        raise AssertionError((method, path, params))
+
+    monkeypatch.setattr(gateway, "call_service", fake_call)
+    gateway.save_run_state("run-1", {
+        "run_id": "run-1", "user_id": "student-1", "phase": "CARD",
+        "evaluation": {"idea_id": "idea-1", "run_id": "run-1"},
+    })
+    token = gateway.issue_token({"id": "student-1", "email": "student@example.edu"})
+    response = client.post(
+        "/ideas/idea-1/whatif",
+        json={"change": "Raise demand_pain by +1 to 4", "apply": True},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["applied"] is True
+    assert response.json()["version"] == 2
 

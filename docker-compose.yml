@@ -49,17 +49,20 @@ services:
     environment:
       REDIS_URL: redis://redis:6379
       LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_INPUT_USD_PER_MILLION: ${LLM_INPUT_USD_PER_MILLION:-}
-      LLM_OUTPUT_USD_PER_MILLION: ${LLM_OUTPUT_USD_PER_MILLION:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       XAI_API_KEY: ${XAI_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434/v1}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b-instruct}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_INPUT_USD_PER_MILLION: ${LLM_INPUT_USD_PER_MILLION:-}
+      LLM_OUTPUT_USD_PER_MILLION: ${LLM_OUTPUT_USD_PER_MILLION:-}
       XAI_MODEL: ${XAI_MODEL:-grok-4.7}
       OPENAI_INPUT_USD_PER_MILLION: ${OPENAI_INPUT_USD_PER_MILLION:-}
       OPENAI_OUTPUT_USD_PER_MILLION: ${OPENAI_OUTPUT_USD_PER_MILLION:-}
       XAI_INPUT_USD_PER_MILLION: ${XAI_INPUT_USD_PER_MILLION:-}
       XAI_OUTPUT_USD_PER_MILLION: ${XAI_OUTPUT_USD_PER_MILLION:-}
-      LLM_PROVIDER_ORDER: ${LLM_PROVIDER_ORDER:-openai,xai}
+      LLM_PROVIDER_ORDER: ${LLM_PROVIDER_ORDER:-ollama,openai,xai}
   kb:
     profiles: ["app"]
     build: { context: ., dockerfile: services/kb/Dockerfile }
@@ -75,6 +78,20 @@ services:
     environment:
       REDIS_URL: redis://redis:6379
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+  ideation:
+    profiles: ["app"]
+    build: { context: ., dockerfile: services/ideation/Dockerfile }
+    ports: ["127.0.0.1:8108:8000"]
+    environment:
+      TOOLS_URL: http://tools:8000
+      CRITIC_URL: http://critic:8000
+      KB_URL: http://kb:8000
+  agentops:
+    profiles: ["app"]
+    build: { context: ., dockerfile: services/agentops/Dockerfile }
+    ports: ["127.0.0.1:8113:8000"]
+    environment:
+      REDIS_URL: redis://redis:6379
   validators:
     profiles: ["app"]
     build: { context: ., dockerfile: services/validators/Dockerfile }
