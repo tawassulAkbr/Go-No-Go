@@ -32,6 +32,13 @@ jobs:
         else
           python scripts/check_registry_versions.py
         fi
+    - name: Check Phase 12 verdict/train leakage
+      run: |
+        if [ -e eval/labelled/labelled.jsonl ] || [ -e jobs/finetune/data/train.jsonl ] || [ -e jobs/finetune/data/manifest.json ]; then
+          python scripts/check_leakage.py
+        else
+          echo '::warning::Phase 12 human labels and training split are pending; leakage gate will activate when either appears'
+        fi
     - run: python -m pip install -r requirements-dev.txt
     - run: ruff check libs services jobs scripts
     - run: mypy libs/contracts/src libs/platform_stub/src libs/tracing/src
