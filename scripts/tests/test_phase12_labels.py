@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from scripts.phase12_labels import (
+    cohen_kappa,
     read_candidate_cases,
     read_member_labels,
     read_reserved_ids,
@@ -86,3 +87,22 @@ def test_member_labels_require_real_verdict_rationale_and_matching_profile(tmp_p
     assert read_member_labels(sheet, cases)[fixture["evaluation"]["idea_id"]][
         "verdict"
     ] == "NO-GO"
+
+
+def test_cohen_kappa_accounts_for_chance_agreement():
+    first = {
+        "a": {"verdict": "GO"},
+        "b": {"verdict": "GO"},
+        "c": {"verdict": "NO-GO"},
+        "d": {"verdict": "NO-GO"},
+    }
+    second = {
+        "a": {"verdict": "GO"},
+        "b": {"verdict": "NO-GO"},
+        "c": {"verdict": "NO-GO"},
+        "d": {"verdict": "GO"},
+    }
+    assert cohen_kappa(first, second) == 0
+    assert cohen_kappa(first, first) == 1
+    with pytest.raises(ValueError, match="same nonempty"):
+        cohen_kappa(first, {"a": {"verdict": "GO"}})
