@@ -1,6 +1,7 @@
 // Capture real pages from the local Kubernetes UI through Edge's DevTools protocol.
 // The account is disposable; no password or token is saved with the screenshots.
 import { spawn } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
@@ -165,6 +166,16 @@ async function main() {
       await evaluate("[...document.querySelectorAll('.verdict-bottom button')].find(button => button.textContent.includes('What-if'))?.click()")
       await waitFor("document.querySelector('.whatif-panel') !== null")
       await capture('18-ui-whatif-panel.png')
+    }
+    if (process.env.CAPTURE_JENKINS === '1') {
+      const password = execFileSync('docker', ['exec', 'jenkins', 'cat', '/var/jenkins_home/secrets/initialAdminPassword'], { encoding: 'utf8' }).trim()
+      const authorization = Buffer.from(`admin:${password}`).toString('base64')
+      await send('Network.enable')
+      await send('Network.setExtraHTTPHeaders', { headers: { Authorization: `Basic ${authorization}` } })
+      await send('Page.navigate', { url: 'http://127.0.0.1:8081/job/go-no-go-dev/' })
+      await waitFor("document.title.includes('Jenkins') && document.body?.innerText.includes('go-no-go-dev')")
+      await capture('19-jenkins-dev-job.png')
+      await send('Network.setExtraHTTPHeaders', { headers: {} })
     }
     console.log('All screenshots came from the live local UI and a disposable account.')
   } finally {
