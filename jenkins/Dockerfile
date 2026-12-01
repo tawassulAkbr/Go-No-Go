@@ -13,5 +13,8 @@ RUN curl -fsSLo /usr/local/bin/kubectl \
       https://dl.k8s.io/release/v1.30.0/bin/linux/amd64/kubectl \
     && chmod 0755 /usr/local/bin/kubectl
 
+COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
+ENV DOCKER_BUILDKIT=1
+
 ENV DOCKER_HOST=unix:///var/run/docker.sock
 USER root
