@@ -26,7 +26,12 @@ CAPTIONS = [
     ("13-ui-validate.png", "Validate input page before submitting an idea."),
     ("14-ui-history.png", "History page with two saved records and no scored verdict for those records."),
     ("15-ui-compare.png", "Compare page for two saved records; empty scores reflect the absence of a validation run."),
-    ("19-jenkins-dev-job.png", "Authenticated Jenkins dev job page after bootstrap; the Builds panel is empty."),
+    ("19-jenkins-dev-job.png", "Historical Jenkins job page immediately after bootstrap, before its first delivery build."),
+    ("20-jenkins-job-success.png", "Live Jenkins job page after Build #6 passed; earlier failing runs are also visible."),
+    ("21-jenkins-build6-success.png", "Authenticated Jenkins Build #6 page showing the successful PR-branch revision."),
+    ("22-jenkins-build6-console.png", "Live console ending with gateway Smoke passed, delivery-state created and Finished: SUCCESS."),
+    ("23-jenkins-build5-failure.png", "Authenticated Jenkins Build #5 page with a red failure for PR revision 038e337."),
+    ("24-jenkins-build5-rollback.png", "Build #5 console showing rollback of all 14 application Deployments and Finished: FAILURE."),
 ]
 
 
@@ -45,21 +50,24 @@ def build():
     page = report.new_page(width=595, height=842)
     write_line(page, "Acceptance update - 2 December 2026", 52, 17)
     updates = [
-        "The local Jenkins bootstrap created the go-no-go-dev job from the dev branch",
-        "and imported a tested k3d kubeconfig credential. A Jenkins delivery build has",
-        "not run yet; the old unlock screenshot is included only as setup history.",
+        "Jenkins now has a go-no-go-dev job and a tested k3d credential. Builds #1-#3",
+        "revealed missing Docker CLI, missing BuildKit and a Smoke wait on completed",
+        "Jobs. Build #5 found a pod deletion race and triggered rollback to 3a7aacf.",
+        "Build #6 on PR branch 53d35ce built/pushed 16 images, deployed, passed Smoke,",
+        "and marked delivery-state=53d35ce. The merged-dev run is still pending.",
         "",
         "We built and pushed a corrected UI image (7330419). Kubernetes rolled it out,",
         "rolled it back to the previous image (5504e74), and restored 7330419.",
-        "Both rollout status checks succeeded. The attached UI screenshots are from",
-        "the restored image and show Overview, Profile, Discover, Validate, History",
-        "and Compare. The six Discover records are search matches, not ranked ideas.",
+        "Both rollout status checks succeeded. The fresh attached UI screenshots are",
+        "from Jenkins release 53d35ce. They show Overview, Profile, Discover,",
+        "Validate, History and Compare. Six Discover records are search matches,",
+        "not ranked validated ideas.",
         "",
         "During concurrent work the gateway became unavailable and ingress returned",
         "HTTP 503. Pod events showed one-second probe timeouts and repeated restarts.",
         "Stopping the duplicate Compose stack and limiting the local gateway HPA to",
-        "one replica restored readiness temporarily. The runtime later became unstable",
-        "again. This is an open reliability issue; the local HPA patch is not in Git.",
+        "one replica restored readiness temporarily. Probe timeout changes are now",
+        "in PR #29; the local HPA replica cap remains a runtime-only adjustment.",
         "",
         "Resource sampling stopped after 25 of the planned 60 readings. It cannot be",
         "reported as the required ten-minute measurement. C: had about 0.23 GB free",
@@ -71,7 +79,7 @@ def build():
         "and a profile connection error. No verdict card resulted from that retry.",
         "",
         "The missing human labels, fine-tuned model, cited Discover/Validate output,",
-        "Jenkins delivery run, and signatures prevent a 90%+ acceptance claim.",
+        "nightly evaluation, merged-dev run and signatures prevent a 90%+ claim.",
     ]
     y = 85
     for line in updates:
