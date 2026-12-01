@@ -130,13 +130,35 @@ def abstain(d, reason):
     )
 
 
+def scoring_evidence(s, group):
+    """Keep a small, source-diverse prompt while preserving retrieval order."""
+    limit = max(1, min(8, int(os.getenv("SCORER_EVIDENCE_LIMIT", "4"))))
+    by_id = {row["evidence_id"]: row for row in s["results"]}
+    ranked = [by_id[eid] for eid in s.get("group_ids", {}).get(group, []) if eid in by_id]
+    selected = []
+    seen_sources = set()
+    for row in ranked:
+        if row["source"] not in seen_sources:
+            selected.append(row)
+            seen_sources.add(row["source"])
+            if len(selected) == limit:
+                return selected
+    selected_ids = {row["evidence_id"] for row in selected}
+    for row in ranked:
+        if row["evidence_id"] not in selected_ids:
+            selected.append(row)
+            if len(selected) == limit:
+                break
+    return selected
+
+
 async def group_score(s, g):
     profile = s["profile"]
     payload = dict(
         group=g,
         run_id=s["run_id"],
         idea=s["idea"],
-        evidence=[e for e in s["results"] if e["evidence_id"] in s["group_ids"][g]],
+        evidence=scoring_evidence(s, g),
         rubric_version=os.getenv("RUBRIC_VERSION", "v1"),
         profile=profile if g == "feasibility" else {},
         effort=s.get("effort") if g == "feasibility" else None,

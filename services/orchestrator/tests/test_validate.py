@@ -174,6 +174,18 @@ async def test_scorer_timeout_retries_then_abstains(harness):
     assert "scoring service unavailable" in risk["reason"].lower()
 
 
+def test_scoring_evidence_limits_prompt_and_keeps_source_diversity():
+    rows = [
+        {"evidence_id": f"e{i}", "source": source}
+        for i, source in enumerate(("hn", "hn", "hn", "github", "crates", "hn"))
+    ]
+    state = {"results": rows, "group_ids": {"demand": [r["evidence_id"] for r in rows]}}
+    selected = workflow.scoring_evidence(state, "demand")
+    assert len(selected) == 4
+    assert {row["source"] for row in selected} == {"hn", "github", "crates"}
+    assert selected[0]["evidence_id"] == "e0"
+
+
 @pytest.mark.asyncio
 async def test_invalid_json_replay(harness, monkeypatch, tmp_path):
     import shutil
