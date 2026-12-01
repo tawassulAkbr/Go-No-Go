@@ -1,7 +1,7 @@
 pipeline {
   agent any
   parameters {
-    string(name: 'SMOKE_BASE_URL', defaultValue: 'http://host.docker.internal:8080',
+    string(name: 'SMOKE_BASE_URL', defaultValue: 'http://host.docker.internal:18080',
       description: 'Ingress URL reachable from the Jenkins container')
   }
   options {
