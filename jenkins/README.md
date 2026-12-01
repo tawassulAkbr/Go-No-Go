@@ -20,7 +20,7 @@ For the local k3d lab, after those plugins are installed, run `./jenkins/bootstr
 1. Export the kubeconfig in PowerShell as UTF-8 without a BOM (see `docs/Phases/P10_delivery_and_hardening.md`), set its server endpoint to `https://k3d-idea-validator-serverlb:6443`, and add it as a Jenkins **Secret file** credential with ID `kubeconfig`. Keep certificate verification enabled; use the lab-only insecure TLS workaround from the phase guide only if the local k3d certificate cannot be made valid.
 2. Create a Jenkins **Username with password** credential with ID `github` for repository checkout. Do not put tokens in `Jenkinsfile`, command arguments, or this repository.
 3. The local bootstrap creates a Pipeline job configured as **Pipeline script from SCM**, Git repository URL for Go-No-Go, branch `dev`, and script path `Jenkinsfile`. If the repository is private, add a scoped Git credential and attach it to the job before building.
-4. Polling is configured in the Jenkinsfile. Set the build parameter `SMOKE_BASE_URL` to an ingress URL reachable from the Jenkins container if `host.docker.internal:8080` is not reachable.
+4. Polling is configured in the Jenkinsfile. The default `SMOKE_BASE_URL` is `http://host.docker.internal:18080`, matching the local k3d ingress port. Change it if your cluster uses another host port.
 
 The pipeline builds and pushes commit-SHA images for ordinary SCM/manual runs, deploys them, smoke-tests the deployment, and attempts a rollout undo after a post-deploy failure. Timer-triggered runs skip build, push, and deploy, then evaluate the last successfully deployed image. The evaluation requires reviewed `eval-labels` and `eval-baseline` ConfigMaps.
 
