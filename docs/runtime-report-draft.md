@@ -21,4 +21,4 @@ The available model is the Qwen 2.5 1.5B base model. The required fine-tuned rel
 
 ## Delivery record
 
-Draft PR [#27](https://github.com/tawassulAkbr/Go-No-Go/pull/27) targets `dev`. The PR had 13 commits before the Qdrant storage fix; that fix is an additional commit. Jenkins container build and a local delivery run were still in progress when this draft was written. Update this paragraph with the build number, checked-out SHA, pipeline stages, and actual outcome after the run completes.
+Draft PR [#27](https://github.com/tawassulAkbr/Go-No-Go/pull/27) targets `dev`. The Jenkins image built successfully and its local container served the login page with HTTP 200 after the Pipeline, Git, Credentials Binding, and Timestamper plugins were installed. First-time Jenkins setup, the Pipeline job, its kubeconfig credential, and a delivery run have not been completed. Add the build number, checked-out SHA, stage results, and actual outcome after a run completes.
