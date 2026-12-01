@@ -19,6 +19,11 @@ These images were captured from the running local services or the public merged 
 | `13-ui-validate.png` | Validate input page before submitting a new idea. |
 | `14-ui-history.png` | Private history page with two saved public records; neither has a scored Validate verdict. |
 | `15-ui-compare.png` | Compare page for two saved records; blank scores show that these records were not evaluated. |
-| `19-jenkins-dev-job.png` | Authenticated Jenkins `go-no-go-dev` job after bootstrap; the empty Builds panel shows that a delivery build has not run. |
+| `19-jenkins-dev-job.png` | Authenticated Jenkins `go-no-go-dev` job immediately after bootstrap; the empty Builds panel records its state before the first delivery run. |
+| `20-jenkins-job-success.png` | Live Jenkins job page after Build #6; green #6 and red #5 are visible in the Builds panel. |
+| `21-jenkins-build6-success.png` | Jenkins Build #6 status page for PR revision `53d35ce`, showing a successful run. |
+| `22-jenkins-build6-console.png` | End of Build #6 console: gateway Smoke passed, `delivery-state` created, and `Finished: SUCCESS`. |
+| `23-jenkins-build5-failure.png` | Jenkins Build #5 status page showing the failed PR revision `038e337`. |
+| `24-jenkins-build5-rollback.png` | Build #5 console showing rollback of all 14 Deployments and `Finished: FAILURE`. |
 
-Still to capture from actual results: green and failing Jenkins runs, controlled rollout and rollback, completed Discover list, cited six-score Validate card, challenge and what-if version 2, reviewed retrieval score, real fine-tuning comparison, before/after confusion matrices, and signed contribution table. No screenshot should be made to imply a result that has not occurred.
+Still to capture from actual results: completed Discover list, cited six-score Validate card, challenge and what-if version 2, reviewed retrieval score, real fine-tuning comparison, before/after confusion matrices, and signed contribution table. No screenshot should be made to imply a result that has not occurred.
