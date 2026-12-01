@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 
 import httpx
@@ -99,17 +100,18 @@ async def test_local_completion_calls_ollama_native_chat(monkeypatch):
     monkeypatch.setenv("OLLAMA_URL", "http://ollama.test:11434")
     monkeypatch.setenv("OLLAMA_MODEL", "local-test:latest")
     requests = []
+    timeouts = []
 
     def reply(request):
         requests.append(request)
         return httpx.Response(200, json={"message": {"content": "{}"}})
 
     original = httpx.AsyncClient
-    monkeypatch.setattr(
-        main.httpx,
-        "AsyncClient",
-        lambda **kwargs: original(transport=httpx.MockTransport(reply), **kwargs),
-    )
+    def client(**kwargs):
+        timeouts.append(kwargs["timeout"])
+        return original(transport=httpx.MockTransport(reply), **kwargs)
+
+    monkeypatch.setattr(main.httpx, "AsyncClient", client)
     content = await main._local_completion(
         [{"role": "user", "content": "test"}], {"type": "object"}
     )
@@ -118,3 +120,52 @@ async def test_local_completion_calls_ollama_native_chat(monkeypatch):
     assert requests[0].read().decode().find('"local-test:latest"') >= 0
     assert requests[0].read().decode().find('"stream":false') >= 0
     assert requests[0].read().decode().find('"format":{"type":"object"}') >= 0
+    assert timeouts == [120.0]
+
+
+@pytest.mark.asyncio
+async def test_local_model_calls_are_serialized(monkeypatch):
+    monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
+    active = 0
+    peak = 0
+
+    async def completion(_, _schema):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        await asyncio.sleep(0.01)
+        active -= 1
+        return '{"demand_pain":{"score":3,"confidence":0.7,"evidence_ids":["card_a#c0"],"reason":"Repeated delays are reported."}}'
+
+    monkeypatch.setattr(main, "_local_completion", completion)
+    await asyncio.gather(main.score_group(request()), main.score_group(request()))
+    assert peak == 1
+
+
+@pytest.mark.asyncio
+async def test_local_timeout_falls_back_without_repeating_slow_call(monkeypatch):
+    monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
+    attempts = 0
+
+    async def completion(_, _schema):
+        nonlocal attempts
+        attempts += 1
+        raise httpx.ReadTimeout("local model was too slow")
+
+    class Hosted:
+        model = "hosted-test"
+        metrics = {"cost": 0.01, "latency_ms": 12}
+
+    async def hosted(*_):
+        return (
+            main.SCHEMAS["demand"].model_validate_json(
+                '{"demand_pain":{"score":2,"confidence":0.5,"evidence_ids":["card_a#c0"],"reason":"One report is available."}}'
+            ),
+            Hosted(),
+        )
+
+    monkeypatch.setattr(main, "_local_completion", completion)
+    monkeypatch.setattr(main, "_hosted_fallback", hosted)
+    result = await main.score_group(request())
+    assert attempts == 1
+    assert result["usage"]["fallback"] is True
