@@ -3,12 +3,13 @@
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from uuid import uuid4
 
 
-def request(method, path, body=None, token=None):
+def request(method, path, body=None, token=None, timeout=30):
     url = os.environ["SMOKE_BASE_URL"].rstrip("/") + path
     headers = {"Accept": "application/json"}
     data = None
@@ -19,7 +20,7 @@ def request(method, path, body=None, token=None):
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=30) as response:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
             return json.load(response)
     except urllib.error.HTTPError as exc:
         detail = exc.read(1024).decode("utf-8", errors="replace")
@@ -30,6 +31,28 @@ def require(data, key, where):
     if not isinstance(data, dict) or not data.get(key):
         raise RuntimeError(f"{where} response missing {key}")
     return data[key]
+
+
+def complete_validate(run_id, token):
+    deadline = time.monotonic() + 900
+    while time.monotonic() < deadline:
+        state = request("GET", f"/api/runs/{run_id}", token=token)
+        if state.get("phase") == "WAIT_USER":
+            state = request(
+                "POST", f"/api/runs/{run_id}/answer",
+                {"answer": "64 hours"}, token=token, timeout=900,
+            )
+        if state.get("phase") == "CARD":
+            scores = (state.get("verdict") or {}).get("scores") or []
+            if len(scores) != 6 or any(
+                row.get("abstained") or not row.get("evidence_ids") for row in scores
+            ):
+                raise RuntimeError("complete Validate did not return six cited scores")
+            return state
+        if state.get("phase") in {"WAIT_APPROVAL", "STOPPED"}:
+            raise RuntimeError(f"complete Validate stopped at {state['phase']}")
+        time.sleep(2)
+    raise RuntimeError("complete Validate did not reach a card in 900 seconds")
 
 
 def run(base_url):
@@ -58,6 +81,8 @@ def run(base_url):
     state = request("GET", f"/api/runs/{run_id}", token=token)
     if state.get("run_id") != run_id or state.get("user_id") != user_id:
         raise RuntimeError("run state owner or ID mismatch")
+    if os.getenv("SMOKE_FULL_VALIDATE") == "1":
+        complete_validate(run_id, token)
     print("Gateway smoke passed: ready, registration, profile, market, validation, owned run")
 
 
