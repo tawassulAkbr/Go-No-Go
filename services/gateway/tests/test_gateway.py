@@ -5,6 +5,37 @@ from fastapi.testclient import TestClient
 from services.gateway.src import main as gateway
 
 
+@pytest.mark.asyncio
+async def test_gateway_keeps_long_running_scoring_request_open(monkeypatch):
+    timeouts = []
+
+    class Response:
+        is_error = False
+        content = b'{}'
+
+        def json(self):
+            return {}
+
+    class Client:
+        def __init__(self, *, timeout):
+            timeouts.append(timeout)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def request(self, *_args, **_kwargs):
+            return Response()
+
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", Client)
+    await gateway.call_service(gateway.ORCHESTRATOR_URL, "GET", "/ready")
+    await gateway.call_service(gateway.PROFILE_URL, "GET", "/ready")
+    assert timeouts[0].read == 900.0
+    assert timeouts[1].read == 8.0
+
+
 def test_container_snapshot_path_prefers_configured_path():
     assert gateway.snapshot_path(Path('/app/src/main.py'), '/app/data/snapshot/cards.jsonl.gz') == Path('/app/data/snapshot/cards.jsonl.gz')
 

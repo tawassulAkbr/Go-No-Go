@@ -1,5 +1,6 @@
 """Replay the HTTP workflow with deterministic boundary fixtures."""
 
+import asyncio
 import copy
 import json
 from pathlib import Path
@@ -172,6 +173,32 @@ async def test_scorer_timeout_retries_then_abstains(harness):
     risk = next(r for r in s["verdict"]["scores"] if r["dimension"] == "risk")
     assert risk["abstained"]
     assert "scoring service unavailable" in risk["reason"].lower()
+
+
+@pytest.mark.asyncio
+async def test_scoring_budget_covers_serial_local_model_calls(harness, monkeypatch):
+    original = asyncio.wait_for
+    budgets = []
+
+    async def measured(awaitable, timeout):
+        budgets.append(timeout)
+        return await original(awaitable, timeout)
+
+    monkeypatch.setattr(workflow.asyncio, "wait_for", measured)
+    await start()
+    assert budgets.count(600) == 4
+
+
+def test_scoring_evidence_limits_prompt_and_keeps_source_diversity():
+    rows = [
+        {"evidence_id": f"e{i}", "source": source}
+        for i, source in enumerate(("hn", "hn", "hn", "github", "crates", "hn"))
+    ]
+    state = {"results": rows, "group_ids": {"demand": [r["evidence_id"] for r in rows]}}
+    selected = workflow.scoring_evidence(state, "demand")
+    assert len(selected) == 4
+    assert {row["source"] for row in selected} == {"hn", "github", "crates"}
+    assert selected[0]["evidence_id"] == "e0"
 
 
 @pytest.mark.asyncio
