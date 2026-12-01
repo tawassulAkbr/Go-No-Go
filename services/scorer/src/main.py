@@ -1,5 +1,6 @@
 """M10 scoring API: local Ollama model with schema-checked M5 fallback."""
 
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ from llm.scoring import DIMENSIONS, SCHEMAS
 from tracing import instrument_fastapi, trace_step
 
 app = FastAPI(title="M10 scoring model")
+local_model_slot = asyncio.Semaphore(1)
 fallbacks = Counter(
     "scorer_fallbacks_total", "Scores served by the hosted M5 fallback", ["group"]
 )
@@ -99,7 +101,7 @@ async def _local_completion(
     base = os.getenv("OLLAMA_URL", "http://ollama:11434").rstrip("/")
     model = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b-instruct")
     async with httpx.AsyncClient(
-        timeout=float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "60"))
+        timeout=float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "120"))
     ) as client:
         response = await client.post(
             f"{base}/api/chat",
@@ -159,10 +161,14 @@ async def score_group(request: ScoreRequest) -> dict[str, Any]:
     for _ in range(local_attempts):
         attempts_made += 1
         try:
-            content = await _local_completion(
-                messages, SCHEMAS[request.group].model_json_schema()
-            )
+            async with local_model_slot:
+                content = await _local_completion(
+                    messages, SCHEMAS[request.group].model_json_schema()
+                )
             result = _validate_content(content, request.group, request.evidence)
+            break
+        except httpx.TimeoutException as exc:
+            local_error = type(exc).__name__
             break
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
             local_error = type(exc).__name__

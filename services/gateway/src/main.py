@@ -226,7 +226,7 @@ async def call_service(
     try:
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(
-                420.0 if base == ORCHESTRATOR_URL else 8.0, connect=2.0
+                900.0 if base == ORCHESTRATOR_URL else 8.0, connect=2.0
             )
         ) as client:
             response = await client.request(
