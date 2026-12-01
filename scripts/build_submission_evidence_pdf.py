@@ -26,6 +26,7 @@ CAPTIONS = [
     ("13-ui-validate.png", "Validate input page before submitting an idea."),
     ("14-ui-history.png", "History page with two saved records and no scored verdict for those records."),
     ("15-ui-compare.png", "Compare page for two saved records; empty scores reflect the absence of a validation run."),
+    ("19-jenkins-dev-job.png", "Authenticated Jenkins dev job page after bootstrap; the Builds panel is empty."),
 ]
 
 
@@ -65,6 +66,10 @@ def build():
         "and Docker's VHDX was 45.55 GB at the time of the check.",
         "",
         "The reported implementation and acceptance percentages remain estimates.",
+        "A later full Validate retry reached the clarification answer but returned",
+        "HTTP 503 after about 530 seconds. The orchestrator logged scorer failures",
+        "and a profile connection error. No verdict card resulted from that retry.",
+        "",
         "The missing human labels, fine-tuned model, cited Discover/Validate output,",
         "Jenkins delivery run, and signatures prevent a 90%+ acceptance claim.",
     ]
