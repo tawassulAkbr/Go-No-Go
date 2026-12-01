@@ -5,6 +5,7 @@ import os
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 
 import redis
 from fastapi import FastAPI, HTTPException
@@ -73,16 +74,18 @@ class CrossEncoder:
 
     def __init__(self):
         self._model = None
+        self._lock = Lock()
 
     def score(self, pairs: list[tuple[str, str]]) -> list[float]:
-        if self._model is None:
-            from fastembed.rerank.cross_encoder import TextCrossEncoder
+        with self._lock:
+            if self._model is None:
+                from fastembed.rerank.cross_encoder import TextCrossEncoder
 
-            self._model = TextCrossEncoder(
-                "Xenova/ms-marco-MiniLM-L-6-v2",
-                cache_dir=os.getenv("FASTEMBED_CACHE_PATH"),
-            )
-        return list(self._model.rerank(pairs[0][0], [text for _, text in pairs]))
+                self._model = TextCrossEncoder(
+                    "Xenova/ms-marco-MiniLM-L-6-v2",
+                    cache_dir=os.getenv("FASTEMBED_CACHE_PATH"),
+                )
+            return list(self._model.rerank(pairs[0][0], [text for _, text in pairs]))
 
 
 @lru_cache(maxsize=1)
