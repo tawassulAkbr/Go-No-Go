@@ -101,10 +101,18 @@ spec:
   template:
     metadata: { labels: { app: qdrant } }
     spec:
-      securityContext: { runAsNonRoot: true, runAsUser: 1000, fsGroup: 1000 }
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, fsGroup: 1000, fsGroupChangePolicy: OnRootMismatch }
+      initContainers:
+      - name: storage-permissions
+        image: busybox:1.37.0
+        command: ["sh", "-c", "mkdir -p /storage/snapshots && chown -R 1000:1000 /storage && chmod -R u+rwX,g+rwX /storage"]
+        securityContext: { runAsNonRoot: false, runAsUser: 0, allowPrivilegeEscalation: false }
+        volumeMounts: [{ name: data, mountPath: /storage }]
       containers:
       - name: qdrant
         image: qdrant/qdrant:v1.12.4
+        env:
+        - { name: QDRANT__STORAGE__SNAPSHOTS_PATH, value: /qdrant/storage/snapshots }
         ports: [{ containerPort: 6333 }]
         readinessProbe:
           httpGet: { path: /healthz, port: 6333 }
