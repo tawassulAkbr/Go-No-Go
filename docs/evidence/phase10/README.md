@@ -1,20 +1,26 @@
 # Phase 10 evidence ledger
 
-This file tracks implementation separately from lab observations. No Jenkins container or full application cluster was started while preparing these repository changes. Leave results pending until a team member records the actual run, values, and screenshots.
+This file tracks implementation separately from lab observations. The local k3d cluster and Jenkins container were running on 2 December 2026. Keep deployment checks distinct from a successful Jenkins delivery run.
 
 ## Runtime evidence
 
 | Requirement | Result | Evidence to record |
 |---|---|---|
-| Jenkins container, `kubeconfig` and `github` credentials | Pending | Jenkins URL, job configuration, secret file credential ID (never its contents) |
+| Jenkins container, `kubeconfig` and SCM job | Local bootstrap complete; no delivery build yet | `jenkins/bootstrap.ps1` tested the kubeconfig from inside the container; bootstrap log reported `go-no-go-dev` and credential `kubeconfig`. The job tracks `dev`. Public Git checkout and a delivery build still need a run. |
 | Commit-SHA build, push, deploy and smoke | Pending | Green build number, checked-out SHA, stage log, rollout status |
 | Fail-closed smoke and rollback path | Pending | Failing Smoke build number, rollback output, subsequent green build |
 | Nightly evaluation | Pending | Timer build number, last-deployed SHA, evaluator summary and baseline result |
-| M5-only egress policy | Pending | `python scripts/verify_network_policy.py` output and cluster context |
+| M5-only egress policy | Passed on 2 December | [Captured verifier output](../../screenshots/08-networkpolicy.png) and the `k3d-idea-validator` context. |
 | Gateway HPA under load | Pending | Before/after `kubectl get hpa`, k6 summary, cluster context |
-| Rolling update and rollback demo | Pending | Deployment revision before/after, rollout status, undo output |
+| Rolling update and rollback demo | Passed on 2 December for UI | `ui:7330419` was pushed, rolled out successfully, undone to `ui:5504e74` (revision 5), then restored to `ui:7330419` (revision 6). Both rollout status checks succeeded. |
 | Resource measurements | Pending | Raw `data/phase10/top.txt`, scenario description and completed table below |
 | End-of-session cleanup | Pending | `docker system df` output and confirmation the k3d cluster was stopped when idle |
+
+### Local resource incident during the acceptance pass
+
+The workstation had 0.23 GB free on C: while Docker's VHDX occupied 45.55 GB. `docker system df` reported 3.159 GB of unused build cache, which was pruned; this freed space inside Docker but did not shrink the host VHDX. During concurrent Compose and k3d operation, gateway readiness fell to 0/4 and the ingress returned HTTP 503. The duplicate Compose containers were stopped, and the local gateway HPA was temporarily capped at one replica. All 14 Deployments subsequently returned Ready. The HPA cap is a local runtime patch; the manifest still has the original maximum. Do not describe the cluster as continuously healthy or the host disk issue as resolved.
+
+After a later Validate attempt, several services again restarted. `kubectl describe pod profile` showed `GET /health` and `/ready` probe timeouts at the previous one-second default, followed by kubelet liveness restarts; the application log showed startup and a cancellation during shutdown rather than an application exception. `kubectl top pods` showed the Ollama sidecar using nearly three CPU cores while the 250m CPU-limited API containers had very little headroom. The local overlay now gives application probes at least three seconds and six liveness failures before restart. This change has a rendered-manifest regression test, but a stable long-duration Validate run still needs live proof.
 
 ## Resource measurements for the project report
 
