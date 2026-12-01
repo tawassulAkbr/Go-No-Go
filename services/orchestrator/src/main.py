@@ -203,7 +203,7 @@ async def group_score(s, g):
                                     "attempt": attempt.retry_state.attempt_number - 1,
                                 },
                             ),
-                            timeout=75,
+                            timeout=600,
                         )
                     except (httpx.HTTPError, TimeoutError) as exc:
                         await event(
