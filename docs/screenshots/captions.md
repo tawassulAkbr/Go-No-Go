@@ -19,5 +19,6 @@ These images were captured from the running local services or the public merged 
 | `13-ui-validate.png` | Validate input page before submitting a new idea. |
 | `14-ui-history.png` | Private history page with two saved public records; neither has a scored Validate verdict. |
 | `15-ui-compare.png` | Compare page for two saved records; blank scores show that these records were not evaluated. |
+| `19-jenkins-dev-job.png` | Authenticated Jenkins `go-no-go-dev` job after bootstrap; the empty Builds panel shows that a delivery build has not run. |
 
 Still to capture from actual results: green and failing Jenkins runs, controlled rollout and rollback, completed Discover list, cited six-score Validate card, challenge and what-if version 2, reviewed retrieval score, real fine-tuning comparison, before/after confusion matrices, and signed contribution table. No screenshot should be made to imply a result that has not occurred.
