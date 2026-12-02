@@ -36,6 +36,8 @@ CAPTIONS = [
     ("26-jenkins-build8-console.png", "Build #8 console records the successful gateway smoke and release marker."),
     ("27-jenkins-build10-success.png", "Jenkins Build #10 succeeded on merged dev revision 678e710."),
     ("28-jenkins-build10-console.png", "Build #10 console records the completed delivery stages and successful smoke check."),
+    ("29-jenkins-build12-success.png", "Jenkins Build #12 succeeded on merged dev revision 6ab3dfe."),
+    ("30-jenkins-build12-console.png", "Build #12 console records gateway and Phase 2 smoke success, release marker 6ab3dfe, and Finished: SUCCESS. The nightly evaluation stage was skipped."),
 ]
 
 
@@ -58,9 +60,9 @@ def build():
         "Ready data StatefulSets. UI, gateway, Redis, PostgreSQL, Qdrant, scorer,",
         "model tools, registry and Jenkins responded to live checks on 2 December.",
         "",
-        "Jenkins Build #10 built, pushed, deployed and smoke-tested merged dev",
-        "revision 678e710. Build #5 failed and rolled back all 14 Deployments.",
-        "Screenshots 27 and 28 record Build #10; 23 and 24 record the rollback.",
+        "Jenkins Build #12 built, pushed, deployed and smoke-tested merged dev",
+        "revision 6ab3dfe. Build #5 failed and rolled back all 14 Deployments.",
+        "Screenshots 29 and 30 record Build #12; 23 and 24 record the rollback.",
         "PR #30's secret check was fixed by replacing an expired test JWT with a",
         "redaction. PRs #30 and #31 were merged into dev. The final audit update",
         "is proposed separately and needs checks on its own head.",
