@@ -169,3 +169,22 @@ async def test_local_timeout_falls_back_without_repeating_slow_call(monkeypatch)
     result = await main.score_group(request())
     assert attempts == 1
     assert result["usage"]["fallback"] is True
+
+
+@pytest.mark.asyncio
+async def test_scorer_hosted_fallback_asks_m5_to_skip_local_model(monkeypatch):
+    calls = []
+
+    class HostedClient:
+        def __init__(self, run_id):
+            self.run_id = run_id
+
+        async def chat(self, messages, schema, *, hosted_only=False):
+            calls.append(hosted_only)
+            return schema.model_validate_json(
+                '{"demand_pain":{"score":2,"confidence":0.5,"evidence_ids":["card_a#c0"],"reason":"One report is available."}}'
+            )
+
+    monkeypatch.setattr(main, "LLMClient", HostedClient)
+    await main._hosted_fallback([], "demand", EVIDENCE, "test")
+    assert calls == [True]
