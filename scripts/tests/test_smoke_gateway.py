@@ -6,6 +6,21 @@ from scripts import smoke_gateway
 
 
 class SmokeGatewayTests(unittest.TestCase):
+    def test_full_validate_retries_transient_state_poll_timeout(self):
+        cited = [{"dimension": f"d{i}", "abstained": False, "evidence_ids": ["card#c0"]} for i in range(6)]
+        calls = 0
+
+        def request(method, path, body=None, token=None, timeout=30):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise TimeoutError("gateway busy")
+            return {"phase": "CARD", "verdict": {"scores": cited}}
+
+        with patch.object(smoke_gateway, "request", side_effect=request):
+            state = smoke_gateway.complete_validate("run-1", "token")
+        self.assertEqual(state["phase"], "CARD")
+
     def test_full_validate_polls_card_after_long_answer_connection_closes(self):
         calls = []
         cited = [{"dimension": f"d{i}", "abstained": False, "evidence_ids": ["card#c0"]} for i in range(6)]

@@ -38,7 +38,11 @@ def complete_validate(run_id, token):
     deadline = time.monotonic() + int(os.getenv("SMOKE_VALIDATE_TIMEOUT_SECONDS", "1800"))
     answer_retry_after = 0.0
     while time.monotonic() < deadline:
-        state = request("GET", f"/api/runs/{run_id}", token=token)
+        try:
+            state = request("GET", f"/api/runs/{run_id}", token=token)
+        except (http.client.RemoteDisconnected, ConnectionResetError, TimeoutError, urllib.error.URLError):
+            time.sleep(2)
+            continue
         if state.get("phase") == "WAIT_USER" and time.monotonic() >= answer_retry_after:
             try:
                 state = request(
