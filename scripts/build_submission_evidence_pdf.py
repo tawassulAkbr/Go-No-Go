@@ -88,8 +88,8 @@ def build():
         "issue scout collected 50 records, but deduplication added only two cards.",
         "Analyst /gaps still returned zero, so ranked Discover ideas remain unproven.",
         "",
-        "PR #31 targets dev. Human labels, a real fine-tuned comparison, a nightly",
-        "evaluation and both students' signed review remain outstanding.",
+        "PR #31 targets dev; all 20 GitHub checks passed. Human labels, a real",
+        "fine-tuned comparison, nightly evaluation and signed review remain open.",
     ]
     y = 85
     for line in updates:
