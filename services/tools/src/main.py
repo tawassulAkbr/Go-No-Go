@@ -118,13 +118,14 @@ def rate(host):
         raise HTTPException(429, "Domain rate limit", headers={"Retry-After": "1"})
 
 
-def read_remote(req, cap):
+def read_remote(req, cap, timeout=None):
     try:
         with client.stream(
             "POST" if req.body is not None else "GET",
             req.url,
             headers=req.headers,
             json=req.body,
+            **({"timeout": timeout} if timeout is not None else {}),
         ) as r:
             buf = bytearray()
             for chunk in r.iter_bytes(chunk_size=16384):
@@ -286,6 +287,7 @@ def _ollama_base() -> str | None:
             or parsed.hostname
             not in {
                 "ollama",
+                "scorer",
                 "host.docker.internal",
                 "host.k3d.internal",
                 "localhost",
@@ -436,7 +438,12 @@ def llm(body: LLM):
             adjust_reservation(key, tokens_day_key, -upper)
             raise
         try:
-            status, raw, cut, _ = read_remote(req, limits["max_bytes"])
+            status, raw, cut, _ = read_remote(
+                req,
+                limits["max_bytes"],
+                timeout=float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "120"))
+                if name == "ollama" else None,
+            )
             if status != 200 or cut:
                 raise ValueError("Hosted model unavailable")
             model, content, usage = _provider_result(name, raw)
