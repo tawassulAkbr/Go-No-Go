@@ -71,22 +71,54 @@ def test_on_demand_keeps_partial_result_and_budget_status(migrated_db, monkeypat
         assert db.execute("SELECT error FROM ingestion_runs").fetchone()["error"]
 
 
-def test_github_scout_can_search_issues_for_explicit_requests(migrated_db, monkeypatch):
+def test_github_issue_kind_reaches_tool_connector(migrated_db, monkeypatch):
     payloads = []
 
     def route(request):
         payloads.append(request.read().decode())
-        return httpx.Response(200, json={
-            "items": [{"name": "Offline notes request", "url": "https://github.com/example/repo/issues/1"}],
-            "fetched_at": "2026-12-02", "cursor": None,
-        })
+        return httpx.Response(
+            200,
+            json={
+                "items": [{"name": "I wish there was a planner", "url": "https://github.com/a/b/issues/1"}],
+                "fetched_at": "2026-12-02T00:00:00Z",
+                "cursor": None,
+            },
+        )
 
     client = httpx.Client(base_url="http://tools", transport=httpx.MockTransport(route))
     with TestClient(app) as api:
         monkeypatch.setattr(scouts.httpx, "Client", lambda **_: client)
-        response = api.post("/scout", json={
-            "source": "github", "kind": "issues", "query": "offline notes",
-            "run_id": "github-issues-test", "limit": 1,
-        })
+        response = api.post(
+            "/scout",
+            json={"source": "github", "kind": "issues", "query": '"I wish there was"', "run_id": "issues", "limit": 1},
+        )
     assert response.status_code == 200
     assert '"kind":"issues"' in payloads[0]
+    assert '"query":"\\"I wish there was\\""' in payloads[0]
+
+
+def test_github_issue_plan_without_database(monkeypatch):
+    payloads = []
+
+    class FakeDB:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def execute(self, *_):
+            return None
+
+    def route(request):
+        payloads.append(json.loads(request.read()))
+        return httpx.Response(200, json={"items": [], "fetched_at": "2026-12-02T00:00:00Z", "cursor": None})
+
+    client = httpx.Client(base_url="http://tools", transport=httpx.MockTransport(route))
+    monkeypatch.setattr(scouts.httpx, "Client", lambda **_: client)
+    monkeypatch.setattr(scouts, "connect", FakeDB)
+    monkeypatch.setattr(scouts, "trace_step", lambda *_: nullcontext())
+    result = scouts.collect(scouts.Plan(source="github", kind="issues", query='"I wish there was"', run_id="issues", limit=1))
+    assert result["collected"] == 0
+    assert payloads[0]["params"]["kind"] == "issues"
+    assert payloads[0]["params"]["query"] == '"I wish there was"'
