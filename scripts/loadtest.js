@@ -2,7 +2,10 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 
 const baseUrl = (__ENV.BASE_URL || 'http://localhost:8080').replace(/\/$/, '');
-const userCount = Number(__ENV.SETUP_USERS || 8);
+const userCount = Number(__ENV.SETUP_USERS || 1);
+// Both routes share a 120 requests/minute per-IP limit at the gateway.
+// Six VUs sleeping four seconds stay below that cap for each route.
+const thinkTimeSeconds = Number(__ENV.THINK_TIME_SECONDS || 4);
 
 export const options = {
   scenarios: {
@@ -52,5 +55,5 @@ export default function (data) {
 
   const market = http.get(`${baseUrl}/api/market/search?q=study&limit=3`, params);
   check(market, { 'market responds': (r) => r.status === 200 });
-  sleep(0.1);
+  sleep(thinkTimeSeconds);
 }

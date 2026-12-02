@@ -40,6 +40,7 @@ def collect(plan: Plan):
                 for page in range((plan.limit + size - 1) // size):
                     params = {
                         "query": plan.query,
+                        "kind": plan.kind,
                         "page": page,
                         "size": size,
                         "cursor": cursor,
