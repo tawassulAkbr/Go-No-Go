@@ -25,5 +25,7 @@ These images were captured from the running local services or the public merged 
 | `22-jenkins-build6-console.png` | End of Build #6 console: gateway Smoke passed, `delivery-state` created, and `Finished: SUCCESS`. |
 | `23-jenkins-build5-failure.png` | Jenkins Build #5 status page showing the failed PR revision `038e337`. |
 | `24-jenkins-build5-rollback.png` | Build #5 console showing rollback of all 14 Deployments and `Finished: FAILURE`. |
+| `27-jenkins-build10-success.png` | Authenticated Jenkins Build #10 success page for merged `dev` revision `678e710`. |
+| `28-jenkins-build10-console.png` | Build #10 console with completed delivery stages and gateway smoke success. |
 
 Still to capture from actual results: completed Discover list, cited six-score Validate card, challenge and what-if version 2, reviewed retrieval score, real fine-tuning comparison, before/after confusion matrices, and signed contribution table. No screenshot should be made to imply a result that has not occurred.
