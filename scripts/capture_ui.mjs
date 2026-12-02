@@ -99,9 +99,9 @@ async function main() {
     }
     throw new Error(`Timed out waiting for ${expression}`)
   }
-  const capture = async name => {
+  const capture = async (name, captureBeyondViewport = true) => {
     await pause(700)
-    const row = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })
+    const row = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport })
     writeFileSync(join(out, name), Buffer.from(row.data, 'base64'))
     console.log(`Captured ${name}`)
   }
@@ -175,6 +175,17 @@ async function main() {
       await send('Page.navigate', { url: 'http://127.0.0.1:8081/job/go-no-go-dev/' })
       await waitFor("document.title.includes('Jenkins') && document.body?.innerText.includes('go-no-go-dev')")
       await capture('19-jenkins-dev-job.png')
+      const buildNumber = process.env.CAPTURE_JENKINS_BUILD
+      if (buildNumber) {
+        if (!/^\d+$/.test(buildNumber)) throw new Error('CAPTURE_JENKINS_BUILD must be numeric')
+        await send('Page.navigate', { url: `http://127.0.0.1:8081/job/go-no-go-dev/${buildNumber}/` })
+        await waitFor("document.readyState === 'complete' && document.body?.innerText.length > 200")
+        await capture(`${buildNumber}-jenkins-build-success.png`)
+        await send('Page.navigate', { url: `http://127.0.0.1:8081/job/go-no-go-dev/${buildNumber}/console` })
+        await waitFor("document.body?.innerText.includes('Finished: SUCCESS')")
+        await evaluate('window.scrollTo(0, document.body.scrollHeight)')
+        await capture(`${buildNumber}-jenkins-build-console.png`, false)
+      }
       await send('Network.setExtraHTTPHeaders', { headers: {} })
     }
     console.log('All screenshots came from the live local UI and a disposable account.')

@@ -15,7 +15,7 @@ spec:
           containers:
           - name: scout-github
             image: k3d-idea-registry:5001/scouts:0000000
-            command: ["python","-m","scouts","--source","github","--limit","600"]
+            command: ["python","-m","scouts","--source","github","--kind","issues","--query","\"I wish there was\"","--limit","200"]
             envFrom:
             - configMapRef: { name: platform-config }
             env:

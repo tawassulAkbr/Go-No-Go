@@ -32,6 +32,10 @@ CAPTIONS = [
     ("22-jenkins-build6-console.png", "Live console ending with gateway Smoke passed, delivery-state created and Finished: SUCCESS."),
     ("23-jenkins-build5-failure.png", "Authenticated Jenkins Build #5 page with a red failure for PR revision 038e337."),
     ("24-jenkins-build5-rollback.png", "Build #5 console showing rollback of all 14 application Deployments and Finished: FAILURE."),
+    ("25-jenkins-build8-success.png", "Merged-dev Jenkins Build #8 status page: successful revision 0bcf437 from origin/dev."),
+    ("26-jenkins-build8-console.png", "Build #8 console: gateway Smoke passed, delivery-state 0bcf437 marked, Finished: SUCCESS."),
+    ("27-jenkins-build10-success.png", "Build #10 succeeded from rewritten dev SHA 678e710."),
+    ("28-jenkins-build10-console.png", "Build #10 console: gateway and Phase 2 Smoke passed; 678e710 marked as last good release."),
 ]
 
 
@@ -54,7 +58,8 @@ def build():
         "revealed missing Docker CLI, missing BuildKit and a Smoke wait on completed",
         "Jobs. Build #5 found a pod deletion race and triggered rollback to 3a7aacf.",
         "Build #6 on PR branch 53d35ce built/pushed 16 images, deployed, passed Smoke,",
-        "and marked delivery-state=53d35ce. The merged-dev run is still pending.",
+        "and marked delivery-state=53d35ce. Merged-dev Build #8 also passed at",
+        "0bcf437, with delivery-state=0bcf437 and 16 images built and pushed.",
         "",
         "We built and pushed a corrected UI image (7330419). Kubernetes rolled it out,",
         "rolled it back to the previous image (5504e74), and restored 7330419.",
@@ -66,26 +71,36 @@ def build():
         "During concurrent work the gateway became unavailable and ingress returned",
         "HTTP 503. Pod events showed one-second probe timeouts and repeated restarts.",
         "Stopping the duplicate Compose stack and limiting the local gateway HPA to",
-        "one replica restored readiness temporarily. Probe timeout changes are now",
-        "in PR #29; the local HPA replica cap remains a runtime-only adjustment.",
+        "one replica restored readiness temporarily. Probe changes merged in PR #29.",
+        "HPA later scaled from one idle replica to four during a measured load run.",
         "",
-        "Resource sampling stopped after 25 of the planned 60 readings. It cannot be",
-        "reported as the required ten-minute measurement. C: had about 0.23 GB free",
-        "and Docker's VHDX was 45.55 GB at the time of the check.",
+        "A later sample captured all 60 readings over ten minutes. Paced k6 load",
+        "sent 361 requests with zero failed checks and 92 ms p95 latency. It exercised",
+        "gateway/profile/market, not the heavier full Validate workflow.",
         "",
         "The reported implementation and acceptance percentages remain estimates.",
         "A later full Validate retry reached the clarification answer but returned",
         "HTTP 503 after about 530 seconds. The orchestrator logged scorer failures",
-        "and a profile connection error. No verdict card resulted from that retry.",
+        "and a profile connection error. After the KB memory fix, another full",
+        "Validate retry ended in ECONNRESET under cluster load, with no verdict card.",
         "",
-        "The missing human labels, fine-tuned model, cited Discover/Validate output,",
-        "nightly evaluation, merged-dev run and signatures prevent a 90%+ claim.",
+        "After 50 public GitHub issues were collected, ingestion added 44 unique",
+        "cards (live total 2,341), but analyst /gaps still returned zero. A later",
+        "full Validate retry closed its connection while cluster readiness fell.",
+        "",
+        "The two report commits were reattributed to tawassulAkbr. This changed",
+        "dev from 0bcf437 to 678e710 with identical files. Build #8 is historical",
+        "proof for that tree. Build #9 failed while the cluster lacked its secret.",
+        "After recovery, Build #10 on 678e710 passed Build, Push, Deploy and Smoke.",
+        "",
+        "Human labels, a fine-tuned model, cited Discover/Validate output, nightly",
+        "reviewed evaluation and signatures still prevent a 90%+ claim.",
     ]
     y = 85
     for line in updates:
         if line:
             write_line(page, line, y, 10)
-        y += 17
+        y += 15
     write_line(page, "Evidence appendix: screenshots are separate from the core report page limit.", 765, 9)
     write_line(page, "This AI-assisted draft requires the two students to verify, edit and sign it.", 784, 9)
 
