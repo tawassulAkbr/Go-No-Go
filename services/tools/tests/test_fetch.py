@@ -188,6 +188,32 @@ def test_ollama_is_first_and_falls_back_to_openai(gateway, monkeypatch):
     ]
 
 
+def test_hosted_only_fallback_skips_an_already_timed_out_ollama(gateway, monkeypatch):
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434/v1")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
+    monkeypatch.setenv("OPENAI_INPUT_USD_PER_MILLION", "1")
+    monkeypatch.setenv("OPENAI_OUTPUT_USD_PER_MILLION", "2")
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "ollama,openai,xai")
+    calls = []
+
+    def reply(request):
+        calls.append(request.url.host)
+        return httpx.Response(200, json={
+            "model": "cloud-test",
+            "choices": [{"message": {"content": "{}"}}],
+            "usage": {"total_tokens": 5, "prompt_tokens": 3, "completion_tokens": 2},
+        })
+
+    response = gateway(reply).post("/llm", json={
+        "run_id": "already-timed-out-local",
+        "messages": [{"role": "user", "content": "test"}],
+        "hosted_only": True,
+    })
+    assert response.status_code == 200
+    assert response.json()["provider"] == "openai"
+    assert calls == ["api.openai.com"]
+
+
 def test_kubernetes_scorer_service_is_an_allowed_local_model_host(monkeypatch):
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://scorer:11434/v1")
     assert main._ollama_base() == "http://scorer:11434/v1"
