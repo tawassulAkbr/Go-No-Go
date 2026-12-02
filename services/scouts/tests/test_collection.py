@@ -4,7 +4,44 @@ from contextlib import nullcontext
 from fastapi.testclient import TestClient
 from foundation import connect
 import scouts
+from scouts import Plan
 from services.scouts.src.main import app
+
+
+def test_github_issue_search_plan_keeps_issue_kind():
+    assert Plan(source="github", kind="issues", run_id="issue-plan").kind == "issues"
+
+
+def test_github_issue_search_forwards_kind_without_database(monkeypatch):
+    payloads = []
+
+    def route(request):
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, json={
+            "items": [{"name": "Offline notes request", "url": "https://github.com/example/repo/issues/1"}],
+            "fetched_at": "2026-12-02", "cursor": None,
+        })
+
+    class Database:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def execute(self, *_):
+            return None
+
+    client = httpx.Client(base_url="http://tools", transport=httpx.MockTransport(route))
+    monkeypatch.setattr(scouts.httpx, "Client", lambda **_: client)
+    monkeypatch.setattr(scouts, "connect", Database)
+    monkeypatch.setattr(scouts, "trace_step", lambda *_: nullcontext())
+    result = scouts.collect(Plan(
+        source="github", kind="issues", query="offline notes",
+        run_id="github-issues-unit", limit=1,
+    ))
+    assert result["collected"] == 1
+    assert payloads[0]["params"]["kind"] == "issues"
 
 
 def test_on_demand_keeps_partial_result_and_budget_status(migrated_db, monkeypatch):
