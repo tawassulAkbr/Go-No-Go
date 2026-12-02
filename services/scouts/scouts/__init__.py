@@ -16,6 +16,7 @@ class Plan(BaseModel):
         "hn", "hackernews", "github", "producthunt", "reddit", "crates", "rubygems"
     ]
     query: str = Field(default="", max_length=256)
+    kind: Literal["repositories", "issues"] = "repositories"
     run_id: str = Field(min_length=1, max_length=128)
     limit: int = Field(default=100, ge=1, le=1500)
 
@@ -43,6 +44,8 @@ def collect(plan: Plan):
                         "size": size,
                         "cursor": cursor,
                     }
+                    if source == "github":
+                        params["kind"] = plan.kind
                     for attempt in range(3):
                         r = client.post(
                             "/fetch",
