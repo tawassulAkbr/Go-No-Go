@@ -188,6 +188,31 @@ def test_ollama_is_first_and_falls_back_to_openai(gateway, monkeypatch):
     ]
 
 
+def test_kubernetes_scorer_service_is_an_allowed_local_model_host(monkeypatch):
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://scorer:11434/v1")
+    assert main._ollama_base() == "http://scorer:11434/v1"
+
+
+def test_local_model_request_uses_generation_timeout(gateway, monkeypatch):
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://scorer:11434/v1")
+    monkeypatch.setenv("OLLAMA_TIMEOUT_SECONDS", "120")
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "ollama")
+    read_timeouts = []
+
+    def reply(request):
+        read_timeouts.append(request.extensions["timeout"]["read"])
+        return httpx.Response(200, json={
+            "model": "local-test", "choices": [{"message": {"content": "{}"}}],
+            "usage": {"total_tokens": 5, "prompt_tokens": 3, "completion_tokens": 2},
+        })
+
+    response = gateway(reply).post("/llm", json={
+        "run_id": "local-timeout", "messages": [{"role": "user", "content": "test"}],
+    })
+    assert response.status_code == 200
+    assert read_timeouts == [120.0]
+
+
 def test_missing_openai_key_uses_xai_when_configured(gateway, monkeypatch):
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)

@@ -1,6 +1,7 @@
 """Exercise the deployed gateway through ingress with a disposable account."""
 
 import json
+import http.client
 import os
 import sys
 import time
@@ -34,14 +35,23 @@ def require(data, key, where):
 
 
 def complete_validate(run_id, token):
-    deadline = time.monotonic() + 900
+    deadline = time.monotonic() + int(os.getenv("SMOKE_VALIDATE_TIMEOUT_SECONDS", "1800"))
+    answer_retry_after = 0.0
     while time.monotonic() < deadline:
-        state = request("GET", f"/api/runs/{run_id}", token=token)
-        if state.get("phase") == "WAIT_USER":
-            state = request(
-                "POST", f"/api/runs/{run_id}/answer",
-                {"answer": "64 hours"}, token=token, timeout=900,
-            )
+        try:
+            state = request("GET", f"/api/runs/{run_id}", token=token)
+        except (http.client.RemoteDisconnected, ConnectionResetError, TimeoutError, urllib.error.URLError):
+            time.sleep(2)
+            continue
+        if state.get("phase") == "WAIT_USER" and time.monotonic() >= answer_retry_after:
+            try:
+                state = request(
+                    "POST", f"/api/runs/{run_id}/answer",
+                    {"answer": "64 hours"}, token=token, timeout=900,
+                )
+            except (http.client.RemoteDisconnected, ConnectionResetError, TimeoutError, urllib.error.URLError):
+                # The ingress may close a long response while the workflow keeps running.
+                answer_retry_after = time.monotonic() + 15
         if state.get("phase") == "CARD":
             scores = (state.get("verdict") or {}).get("scores") or []
             if len(scores) != 6 or any(
@@ -52,7 +62,7 @@ def complete_validate(run_id, token):
         if state.get("phase") in {"WAIT_APPROVAL", "STOPPED"}:
             raise RuntimeError(f"complete Validate stopped at {state['phase']}")
         time.sleep(2)
-    raise RuntimeError("complete Validate did not reach a card in 900 seconds")
+    raise RuntimeError("complete Validate did not reach a card before the smoke timeout")
 
 
 def run(base_url):
@@ -74,8 +84,8 @@ def run(base_url):
     if not isinstance(market.get("results"), list):
         raise RuntimeError("market search response missing results")
     started = request("POST", "/api/validate", {
-        "idea": "A study planner that helps university students organize assignments and deadlines",
-        "audience": "university students",
+        "idea": os.getenv("SMOKE_IDEA", "A study planner that helps university students organize assignments and deadlines"),
+        "audience": os.getenv("SMOKE_AUDIENCE", "university students"),
     }, token=token)
     run_id = require(started, "run_id", "validate")
     state = request("GET", f"/api/runs/{run_id}", token=token)
