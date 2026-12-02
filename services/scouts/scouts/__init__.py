@@ -45,6 +45,8 @@ def collect(plan: Plan):
                         "size": size,
                         "cursor": cursor,
                     }
+                    if source == "github":
+                        params["kind"] = plan.kind
                     for attempt in range(3):
                         r = client.post(
                             "/fetch",

@@ -1,10 +1,67 @@
 import unittest
+import http.client
 from unittest.mock import patch
 
 from scripts import smoke_gateway
 
 
 class SmokeGatewayTests(unittest.TestCase):
+    def test_full_validate_retries_transient_state_poll_timeout(self):
+        cited = [{"dimension": f"d{i}", "abstained": False, "evidence_ids": ["card#c0"]} for i in range(6)]
+        calls = 0
+
+        def request(method, path, body=None, token=None, timeout=30):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise TimeoutError("gateway busy")
+            return {"phase": "CARD", "verdict": {"scores": cited}}
+
+        with patch.object(smoke_gateway, "request", side_effect=request):
+            state = smoke_gateway.complete_validate("run-1", "token")
+        self.assertEqual(state["phase"], "CARD")
+
+    def test_full_validate_polls_card_after_long_answer_connection_closes(self):
+        calls = []
+        cited = [{"dimension": f"d{i}", "abstained": False, "evidence_ids": ["card#c0"]} for i in range(6)]
+
+        def request(method, path, body=None, token=None, timeout=30):
+            calls.append((method, path))
+            if method == "POST":
+                raise http.client.RemoteDisconnected("upstream closed long request")
+            if len(calls) == 1:
+                return {"phase": "WAIT_USER"}
+            return {"phase": "CARD", "verdict": {"scores": cited}}
+
+        with patch.object(smoke_gateway, "request", side_effect=request):
+            state = smoke_gateway.complete_validate("run-1", "token")
+        self.assertEqual(state["phase"], "CARD")
+
+    def test_custom_validation_idea_for_reproducible_evidence_case(self):
+        calls = []
+
+        def request(method, path, body=None, token=None):
+            calls.append((path, body))
+            if path == "/api/ready":
+                return {"status": "ready"}
+            if path == "/api/auth/register":
+                return {"access_token": "test-token", "user": {"id": "u-1"}}
+            if path == "/api/profile":
+                return {"user_id": "u-1"}
+            if path.startswith("/api/market/search"):
+                return {"results": []}
+            return {"run_id": "run-1", "user_id": "u-1", "phase": "INTAKE"}
+
+        with patch.dict(smoke_gateway.os.environ, {
+            "SMOKE_IDEA": "Offline note-taking app for researchers",
+            "SMOKE_AUDIENCE": "researchers",
+        }), patch.object(smoke_gateway, "request", side_effect=request):
+            smoke_gateway.run("http://localhost:8080")
+        self.assertIn(("/api/validate", {
+            "idea": "Offline note-taking app for researchers",
+            "audience": "researchers",
+        }), calls)
+
     def test_real_authenticated_flow(self):
         calls = []
 
