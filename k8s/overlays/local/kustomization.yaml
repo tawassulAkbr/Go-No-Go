@@ -25,6 +25,10 @@ patches:
     name: scorer
   patch: |-
     - op: replace
+      path: /spec/strategy
+      value:
+        type: Recreate
+    - op: replace
       path: /spec/template/spec/containers/0/readinessProbe/timeoutSeconds
       value: 12
     - op: replace
