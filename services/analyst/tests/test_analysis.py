@@ -37,5 +37,19 @@ def test_recurring_explicit_gap_has_evidence_ids():
     assert result[0]["strength"] == 2
 
 
+def test_generated_audit_and_generic_feedback_are_not_market_gaps():
+    cards = [
+        card("Seed audit - 1", "2026-01-01", "Auto-generated: I wish there was a way to hear your feedback."),
+        card("Seed audit - 2", "2026-02-01", "Auto-generated: I wish there was a way to hear your feedback."),
+        card("Real request one", "2026-03-01", "I am frustrated with losing offline edits after reconnecting."),
+        card("Real request two", "2026-04-01", "I am frustrated with losing offline edits after reconnecting."),
+    ]
+
+    result = detect_gaps(cards, [0, 0, 0, 0])
+
+    assert len(result) == 1
+    assert result[0]["evidence_ids"] == ["card_real_request_one#c0", "card_real_request_two#c0"]
+
+
 def test_embedding_is_deterministic():
     assert (embedding("Research notes") == embedding("Research notes")).all()
