@@ -49,6 +49,15 @@ def test_local_prompt_bounds_long_evidence_without_losing_citation(monkeypatch):
     assert len(task.evidence[0]["quote"]) > len(excerpt["quote"])
 
 
+def test_local_prompt_requires_critic_verifiable_reasons(monkeypatch):
+    monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
+
+    system = main._messages(request())[0]["content"]
+
+    assert "exact, self-contained sentence" in system
+    assert "Critic verifies this sentence independently" in system
+
+
 @pytest.mark.asyncio
 async def test_valid_local_result_is_schema_and_citation_checked(monkeypatch):
     monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
