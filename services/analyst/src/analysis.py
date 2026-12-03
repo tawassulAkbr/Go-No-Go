@@ -98,12 +98,36 @@ def recompute(cards: list[Card], cluster_count: int = 8) -> dict:
 
 def detect_gaps(cards: list[Card], labels: np.ndarray) -> list[dict]:
     """Only recurring explicit requests become candidate gaps; evidence is mandatory."""
-    patterns = [re.compile(r"\b(?:i wish there (?:was|were)|looking for|missing feature|need a way to)\s+([^.!?]{8,100})", re.I)]
+    patterns = [
+        re.compile(
+            r"\b(?:i wish there (?:was|were)|looking for|missing feature|need a way to|"
+            r"would love (?:a|an|to)|i need (?:a|an|to)|i needed (?:a|an|to))\s+"
+            r"([^.!?]{8,100})",
+            re.I,
+        ),
+        re.compile(
+            r"\b(?:i am|i'm|we are|we're) (?:tired|frustrated) (?:of|with)\s+"
+            r"([^.!?]{8,100})",
+            re.I,
+        ),
+    ]
     requests = defaultdict(list)
     for index, card in enumerate(cards):
+        text = card.text.casefold()
+        name = card.name.casefold()
+        if (
+            "auto-generated" in text
+            or "seed audit" in name
+            or "seed audit" in text[:300]
+        ):
+            continue
         for pattern in patterns:
             for match in pattern.finditer(card.text):
                 phrase = match.group(1).strip()
+                if {"feedback", "thoughts", "suggestions"} & set(
+                    TOKEN.findall(phrase.casefold())
+                ):
+                    continue
                 key = (int(labels[index]), " ".join(TOKEN.findall(phrase.lower())[:5]))
                 if key[1]:
                     requests[key].append((card, phrase))
