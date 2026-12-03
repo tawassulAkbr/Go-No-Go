@@ -35,5 +35,7 @@ These images were captured from the running local services or the public merged 
 | `32-jenkins-build13-console.png` | Build #13 console showing gateway and Phase 2 Smoke passed, release marker `86dd4f8`, and `Finished: SUCCESS`. The nightly evaluation stage was skipped by its condition. |
 | `33-jenkins-build15-success.png` | Jenkins Build #15 status page showing success on merged PR #33 and `dev` SHA `8f990bc`. |
 | `34-jenkins-build15-console.png` | Build #15 console showing gateway and Phase 2 Smoke passed, release marker `8f990bc`, and `Finished: SUCCESS`. The nightly evaluation stage was skipped by its condition. |
+| `16-jenkins-build-success.png` | Jenkins Build #16 status page showing success on merged `dev` SHA `cbcffba`, which includes PR #34. |
+| `16-jenkins-build-console.png` | Build #16 console showing gateway and Phase 2 Smoke passed, release marker `cbcffba`, and `Finished: SUCCESS`. |
 
 Still to capture from actual results: completed Discover list, cited six-score Validate card, challenge and what-if version 2, reviewed retrieval score, real fine-tuning comparison, before/after confusion matrices, and signed contribution table. No screenshot should be made to imply a result that has not occurred.
