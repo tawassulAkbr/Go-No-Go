@@ -76,7 +76,9 @@ async def check(body: Check):
             and not suspicious(c.text)
         ):
             judge = LLMClient(body.run_id)
-            excerpts = {i: trusted[i] for i in c.evidence_ids}
+            # Bound local-model context; an exact quote must still occur in the
+            # cited excerpt, which is itself a substring of the trusted card.
+            excerpts = {i: trusted[i][:700] for i in c.evidence_ids}
             answer = await judge.chat(
                 [
                     {
