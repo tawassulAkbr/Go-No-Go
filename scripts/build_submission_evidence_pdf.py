@@ -42,6 +42,8 @@ CAPTIONS = [
     ("32-jenkins-build13-console.png", "Build #13 console records gateway and Phase 2 smoke success, release marker 86dd4f8, and Finished: SUCCESS. Nightly evaluation was skipped by its condition."),
     ("33-jenkins-build15-success.png", "Jenkins Build #15 succeeded on merged PR #33 and dev revision 8f990bc."),
     ("34-jenkins-build15-console.png", "Build #15 console records gateway and Phase 2 smoke success, release marker 8f990bc, and Finished: SUCCESS. Nightly evaluation was skipped by its condition."),
+    ("16-jenkins-build-success.png", "Jenkins Build #16 succeeded on merged dev revision cbcffba, including PR #34."),
+    ("16-jenkins-build-console.png", "Build #16 console shows gateway and Phase 2 smoke passed, release marker cbcffba, and Finished: SUCCESS."),
 ]
 
 
@@ -66,12 +68,11 @@ def build():
         "Ready data StatefulSets. UI, gateway, Redis, PostgreSQL, Qdrant, scorer,",
         "model tools, registry and Jenkins responded to live checks on 3 December.",
         "",
-        "Jenkins Build #15 delivered merged dev revision 8f990bc. Build #14",
+        "Jenkins Build #16 delivered merged dev revision cbcffba. Build #14",
         "failed at checkout during a temporary DNS error; Build #5 rolled back",
-        "all 14 Deployments on failure. Screenshots 33 and 34 show Build #15.",
-        "PR #33 had 20 green GitHub checks and merged into dev. The later",
-        "scorer, Critic and PostgreSQL fixes are on a new feature branch and",
-        "need their own PR checks and delivery run after merge.",
+        "all 14 Deployments on failure. Last two screenshots show Build #16.",
+        "PR #34 merged its scorer, Critic and PostgreSQL fixes into dev;",
+        "Build #16 deployed that merged revision and passed both smoke gates.",
         "",
         "A measured ten-minute gateway load run had 60 resource readings, 361",
         "successful k6 checks and zero failed checks; p95 was 92.09 ms. This",
