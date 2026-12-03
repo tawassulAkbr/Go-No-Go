@@ -19,7 +19,7 @@ These images were captured from the running local services or the public merged 
 | `13-ui-validate.png` | Validate input page before submitting a new idea. |
 | `14-ui-history.png` | Private history page with two saved public records; neither has a scored Validate verdict. |
 | `15-ui-compare.png` | Compare page for two saved records; blank scores show that these records were not evaluated. |
-| `19-jenkins-dev-job.png` | Authenticated Jenkins `go-no-go-dev` job after Build #16, showing the build history. |
+| `19-jenkins-dev-job.png` | Authenticated Jenkins `go-no-go-dev` job after Build #17, showing the build history. |
 | `20-jenkins-job-success.png` | Live Jenkins job page after Build #6; green #6 and red #5 are visible in the Builds panel. |
 | `21-jenkins-build6-success.png` | Jenkins Build #6 status page for PR revision `53d35ce`, showing a successful run. |
 | `22-jenkins-build6-console.png` | End of Build #6 console: gateway Smoke passed, `delivery-state` created, and `Finished: SUCCESS`. |
@@ -37,5 +37,7 @@ These images were captured from the running local services or the public merged 
 | `34-jenkins-build15-console.png` | Build #15 console showing gateway and Phase 2 Smoke passed, release marker `8f990bc`, and `Finished: SUCCESS`. The nightly evaluation stage was skipped by its condition. |
 | `16-jenkins-build-success.png` | Jenkins Build #16 status page showing success on merged `dev` SHA `cbcffba`, which includes PR #34. |
 | `16-jenkins-build-console.png` | Build #16 console showing gateway and Phase 2 Smoke passed, release marker `cbcffba`, and `Finished: SUCCESS`. |
+| `17-jenkins-build-success.png` | Jenkins Build #17 status page showing success on merged `dev` SHA `6766ae7`, which includes PR #35. |
+| `17-jenkins-build-console.png` | Build #17 console showing gateway and Phase 2 Smoke passed, release marker `6766ae7`, and `Finished: SUCCESS`. |
 
 Still to capture from actual results: completed Discover list, cited six-score Validate card, challenge and what-if version 2, reviewed retrieval score, real fine-tuning comparison, before/after confusion matrices, and signed contribution table. No screenshot should be made to imply a result that has not occurred.
