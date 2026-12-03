@@ -26,7 +26,7 @@ CAPTIONS = [
     ("13-ui-validate.png", "Validate input page before submitting an idea."),
     ("14-ui-history.png", "History page with two saved records and no scored verdict for those records."),
     ("15-ui-compare.png", "Compare page for two saved records; empty scores reflect the absence of a validation run."),
-    ("19-jenkins-dev-job.png", "Historical Jenkins job page immediately after bootstrap, before its first delivery build."),
+    ("19-jenkins-dev-job.png", "Live Jenkins dev job page after Build #16; its build history is visible."),
     ("20-jenkins-job-success.png", "Live Jenkins job page after Build #6 passed; earlier failing runs are also visible."),
     ("21-jenkins-build6-success.png", "Authenticated Jenkins Build #6 page showing the successful PR-branch revision."),
     ("22-jenkins-build6-console.png", "Live console ending with gateway Smoke passed, delivery-state created and Finished: SUCCESS."),
