@@ -1,0 +1,52 @@
+# Submission handoff — 4 December 2026
+
+This is the measured state after PRs #37 and #38 merged into `dev` at
+`75db946`. It is a review task for Tawassul and Ayesha, not a claim that
+the remaining acceptance experiments are complete.
+
+## Implemented and verified
+
+- The local Kubernetes cluster has 14/14 application Deployments and 3/3
+  data StatefulSets ready. The knowledge base reached 2,541 cards in the
+  recorded Discover run. Two recurring offline queue gaps have card citations,
+  as detailed in `docs/evidence/discover-20261204.md`.
+- The scorer rejects model reasons that are absent from their cited evidence;
+  both local output and hosted fallback go through the check. The last live
+  full Validate run reached CARD but Critic supported 0/6 preliminary claims,
+  and its final verdict was `INSUFFICIENT_EVIDENCE`.
+- PR #38's 20 GitHub checks passed before merge. A fresh local run on the
+  merged tree passed `ruff check libs services jobs scripts` and the full
+  repository test command: 293 passed, 5 skipped, verdict engine coverage 100%.
+- The QLoRA dataset builder, Kaggle T4 notebook, GGUF export script, model
+  comparison runner, Phase 12 adjudication and tuning scripts, and Jenkins
+  nightly evaluation configuration are implemented. Those scripts refuse
+  missing or invalid acceptance inputs.
+
+## Acceptance evidence still required
+
+| Requirement | Measured state | Next action |
+|---|---|---|
+| Retrieval baseline | 20 queries, 160 candidate rows; all 160 human link, relevance, reviewer, query rewrite and author fields are empty. No baseline file. | Tawassul and Ayesha independently review assigned rows in `eval/retrieval/review_sheet.csv`; then run the importer and `eval.retrieval.run --write-baseline`. |
+| Phase 12 | 10 saved completed Validate runs, all `INSUFFICIENT_EVIDENCE`; no reserved ID set or adjudicated export. | Gather at least 30 distinct completed ideas covering all four verdict classes, complete separate member sheets, jointly adjudicate disagreements, then run `scripts/tune.py` on the export. |
+| Fine-tuning | No reviewed training split, 60 member-checked examples, trained GGUF, checksum, or three-model comparison. | Complete annotations; pass dataset and leakage guards; attach the private split to the Kaggle T4 notebook and run it; export/release the GGUF; compare base, tuned and hosted models on the checked set. |
+| Discover ranking | Two cited gaps exist; no recorded ranked list of validated generated ideas. | Run the authenticated Discover Ideas path and retain ranked output and citations. |
+| Full Validate | 0/6 Critic-supported claims in the last live run. | Gather pertinent independent source evidence and rerun the full smoke until six claims are genuinely supported; retain the run and trace. |
+| Jenkins nightly | `eval-labels` and `eval-baseline` ConfigMaps absent. | Populate them from the reviewed sets, run the nightly evaluation and retain the build log. |
+| Submission | Core report PDF has five pages with an evidence screenshot appendix; final member review and contribution signatures are pending. | Both members verify every report claim, sign the contribution table, capture missing real result screenshots, and submit. |
+
+## Tomorrow's member review
+
+1. Open `eval/retrieval/REVIEW_INSTRUCTIONS.md` and fill your own assigned
+   Yes/No judgments, rewritten queries and reviewer names. AI suggestions
+   are beside the empty decision fields; do not copy them without checking.
+2. Choose the Phase 12 idea IDs together, then complete the two separate
+   sheets and the joint disagreements sheet as specified in
+   `eval/labelled/README.md`.
+3. Review `docs/Submission_Report_Draft.pdf` and the evidence appendix,
+   correct any claim that is not demonstrated, then personally sign the
+   contribution table. No signatures or independent human reviews have been
+   entered on anyone's behalf.
+
+The current repository is implemented substantially, but the submission
+acceptance work above is not yet complete. Automated checks do not substitute
+for measured model quality or the two members' actual review.
