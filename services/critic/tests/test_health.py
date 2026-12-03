@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 from services.critic.src import main as critic
@@ -59,3 +61,31 @@ async def test_challenge_requires_a_supported_objection(monkeypatch):
     monkeypatch.setattr(FakeClient, "chat", objection_chat)
     response = await critic.check(critic.Check.model_validate(request))
     assert response["claims"][0]["status"] == "supported"
+
+
+@pytest.mark.asyncio
+async def test_check_bounds_model_excerpt_and_keeps_exact_quote_rule(monkeypatch):
+    prompts = []
+
+    class FakeClient:
+        def __init__(self, _run_id):
+            pass
+
+        async def chat(self, messages, schema):
+            prompts.append(json.loads(messages[1]["content"]))
+            return schema(
+                entails=True, evidence_id="e1", quote="Users need offline archives.",
+                reason="The exact request appears in the evidence.",
+            )
+
+    monkeypatch.setattr(critic, "LLMClient", FakeClient)
+    full_quote = "Users need offline archives. " + "Unrelated detail. " * 100
+    request = critic.Check.model_validate({
+        "run_id": "bounded-check",
+        "claims": [{"id": "c1", "text": "Users need offline archives.", "evidence_ids": ["e1"]}],
+        "evidence": [{"evidence_id": "e1", "quote": full_quote}],
+    })
+    result = await critic.check(request)
+    assert result["claims"][0]["status"] == "supported"
+    assert len(prompts[0]["excerpts"]["e1"]) <= 700
+    assert request.evidence[0].quote == full_quote

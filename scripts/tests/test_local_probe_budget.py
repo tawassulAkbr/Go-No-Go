@@ -61,3 +61,18 @@ def test_local_scorer_replaces_ollama_pod_without_requesting_second_copy():
         and resource["metadata"]["name"] == "scorer"
     )
     assert scorer["spec"]["strategy"] == {"type": "Recreate"}
+
+
+def test_local_postgres_probe_tolerates_busy_single_node():
+    rendered = subprocess.check_output(
+        ["kubectl", "kustomize", "k8s/overlays/local"], cwd=ROOT, text=True
+    )
+    postgres = next(
+        resource for resource in yaml.safe_load_all(rendered)
+        if resource and resource.get("kind") == "StatefulSet"
+        and resource["metadata"]["name"] == "postgres"
+    )
+    container = postgres["spec"]["template"]["spec"]["containers"][0]
+    assert container["readinessProbe"]["timeoutSeconds"] >= 3
+    assert container["livenessProbe"]["timeoutSeconds"] >= 3
+    assert container["livenessProbe"]["failureThreshold"] >= 6

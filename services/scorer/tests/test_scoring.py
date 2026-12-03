@@ -1,4 +1,5 @@
 import asyncio
+import json
 from pathlib import Path
 
 import httpx
@@ -24,6 +25,28 @@ def request(group="demand"):
         evidence=EVIDENCE,
         features={"n_sources": 1},
     )
+
+
+def test_local_prompt_bounds_long_evidence_without_losing_citation(monkeypatch):
+    monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
+    task = request()
+    task.evidence = [{
+        "evidence_id": "card_a#c0",
+        "card_id": "card_a",
+        "source": "github",
+        "url": "https://example.org/full-record",
+        "quote": "Users need offline notes. " + "More detail. " * 160,
+    }]
+
+    user = json.loads(main._messages(task)[1]["content"])
+    excerpt = user["evidence"][0]
+    assert excerpt["evidence_id"] == "card_a#c0"
+    assert excerpt["card_id"] == "card_a"
+    assert excerpt["source"] == "github"
+    assert excerpt["quote"].startswith("Users need offline notes.")
+    assert len(excerpt["quote"]) <= 500
+    assert "url" not in excerpt
+    assert len(task.evidence[0]["quote"]) > len(excerpt["quote"])
 
 
 @pytest.mark.asyncio
