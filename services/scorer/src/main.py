@@ -58,7 +58,15 @@ def _messages(request: ScoreRequest) -> list[dict[str, str]]:
     user = json.dumps(
         {
             "idea": request.idea,
-            "evidence": request.evidence,
+            "evidence": [
+                {
+                    "evidence_id": row["evidence_id"],
+                    "card_id": row.get("card_id"),
+                    "source": row.get("source"),
+                    "quote": str(row.get("quote", ""))[:500],
+                }
+                for row in request.evidence
+            ],
             "features": request.features,
             "profile": request.profile,
             "gates": request.gates,
