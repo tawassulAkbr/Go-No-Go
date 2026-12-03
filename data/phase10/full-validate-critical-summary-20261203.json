@@ -1,0 +1,47 @@
+{
+  "samples": 7,
+  "containers": {
+    "critic": {
+      "observations": 6,
+      "cpu_m_median": 6.5,
+      "cpu_m_peak": 12.0,
+      "memory_mib_median": 42.5,
+      "memory_mib_peak": 46.0
+    },
+    "kb": {
+      "observations": 6,
+      "cpu_m_median": 5.5,
+      "cpu_m_peak": 9.0,
+      "memory_mib_median": 1985.0,
+      "memory_mib_peak": 1987.0
+    },
+    "ollama": {
+      "observations": 6,
+      "cpu_m_median": 2810.0,
+      "cpu_m_peak": 2878.0,
+      "memory_mib_median": 1485.0,
+      "memory_mib_peak": 1493.0
+    },
+    "postgres": {
+      "observations": 6,
+      "cpu_m_median": 56.5,
+      "cpu_m_peak": 90.0,
+      "memory_mib_median": 45.0,
+      "memory_mib_peak": 49.0
+    },
+    "scorer": {
+      "observations": 6,
+      "cpu_m_median": 15.0,
+      "cpu_m_peak": 15.0,
+      "memory_mib_median": 42.0,
+      "memory_mib_peak": 43.0
+    },
+    "tools": {
+      "observations": 6,
+      "cpu_m_median": 5.0,
+      "cpu_m_peak": 10.0,
+      "memory_mib_median": 43.0,
+      "memory_mib_peak": 44.0
+    }
+  }
+}
