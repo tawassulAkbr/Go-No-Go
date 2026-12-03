@@ -63,7 +63,7 @@ async def test_valid_local_result_is_schema_and_citation_checked(monkeypatch):
     monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
 
     async def completion(_, _schema):
-        return '{"demand_pain":{"score":3,"confidence":0.7,"evidence_ids":["card_a#c0"],"reason":"The source reports repeated delays."}}'
+        return '{"demand_pain":{"score":3,"confidence":0.7,"evidence_ids":["card_a#c0"],"reason":"Users report repeated delays."}}'
 
     monkeypatch.setattr(main, "_local_completion", completion)
     result = await main.score_group(request())
@@ -127,6 +127,15 @@ def test_competition_duplicate_requires_a_known_card():
         )
 
 
+def test_inferred_reason_is_rejected_even_with_a_real_citation():
+    with pytest.raises(ValueError, match="exact cited evidence excerpt"):
+        main._validate_content(
+            '{"demand_pain":{"score":3,"confidence":0.7,"evidence_ids":["card_a#c0"],"reason":"The delays make the project commercially viable."}}',
+            "demand",
+            EVIDENCE,
+        )
+
+
 @pytest.mark.asyncio
 async def test_local_completion_calls_ollama_native_chat(monkeypatch):
     monkeypatch.setenv("OLLAMA_URL", "http://ollama.test:11434")
@@ -167,7 +176,7 @@ async def test_local_model_calls_are_serialized(monkeypatch):
         peak = max(peak, active)
         await asyncio.sleep(0.01)
         active -= 1
-        return '{"demand_pain":{"score":3,"confidence":0.7,"evidence_ids":["card_a#c0"],"reason":"Repeated delays are reported."}}'
+        return '{"demand_pain":{"score":3,"confidence":0.7,"evidence_ids":["card_a#c0"],"reason":"Users report repeated delays."}}'
 
     monkeypatch.setattr(main, "_local_completion", completion)
     await asyncio.gather(main.score_group(request()), main.score_group(request()))
@@ -191,7 +200,7 @@ async def test_local_timeout_falls_back_without_repeating_slow_call(monkeypatch)
     async def hosted(*_):
         return (
             main.SCHEMAS["demand"].model_validate_json(
-                '{"demand_pain":{"score":2,"confidence":0.5,"evidence_ids":["card_a#c0"],"reason":"One report is available."}}'
+                '{"demand_pain":{"score":2,"confidence":0.5,"evidence_ids":["card_a#c0"],"reason":"Users report repeated delays."}}'
             ),
             Hosted(),
         )
@@ -214,7 +223,7 @@ async def test_scorer_hosted_fallback_asks_m5_to_skip_local_model(monkeypatch):
         async def chat(self, messages, schema, *, hosted_only=False):
             calls.append(hosted_only)
             return schema.model_validate_json(
-                '{"demand_pain":{"score":2,"confidence":0.5,"evidence_ids":["card_a#c0"],"reason":"One report is available."}}'
+                '{"demand_pain":{"score":2,"confidence":0.5,"evidence_ids":["card_a#c0"],"reason":"Users report repeated delays."}}'
             )
 
     monkeypatch.setattr(main, "LLMClient", HostedClient)
