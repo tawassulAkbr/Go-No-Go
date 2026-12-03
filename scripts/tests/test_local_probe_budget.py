@@ -49,3 +49,15 @@ def test_kb_has_memory_for_reranker_during_parallel_validate():
     )
     resources = kb["spec"]["template"]["spec"]["containers"][0]["resources"]
     assert resources["limits"]["memory"] == "2Gi"
+
+
+def test_local_scorer_replaces_ollama_pod_without_requesting_second_copy():
+    rendered = subprocess.check_output(
+        ["kubectl", "kustomize", "k8s/overlays/local"], cwd=ROOT, text=True
+    )
+    scorer = next(
+        resource for resource in yaml.safe_load_all(rendered)
+        if resource and resource.get("kind") == "Deployment"
+        and resource["metadata"]["name"] == "scorer"
+    )
+    assert scorer["spec"]["strategy"] == {"type": "Recreate"}

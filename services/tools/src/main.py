@@ -274,6 +274,7 @@ class LLM(BaseModel):
     output_schema: dict | None = None
     max_tokens: int = Field(default=256, ge=1, le=2048)
     provider: Literal["ollama", "openai", "xai"] | None = None
+    hosted_only: bool = False
 
 
 def _ollama_base() -> str | None:
@@ -412,6 +413,7 @@ def llm(body: LLM):
         name.strip()
         for name in configured
         if name.strip() in ("ollama", "openai", "xai")
+        and (not body.hosted_only or name.strip() != "ollama")
     ]
     if not providers:
         raise HTTPException(503, "No model provider configured")

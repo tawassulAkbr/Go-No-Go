@@ -38,6 +38,8 @@ CAPTIONS = [
     ("28-jenkins-build10-console.png", "Build #10 console records the completed delivery stages and successful smoke check."),
     ("29-jenkins-build12-success.png", "Jenkins Build #12 succeeded on merged dev revision 6ab3dfe."),
     ("30-jenkins-build12-console.png", "Build #12 console records gateway and Phase 2 smoke success, release marker 6ab3dfe, and Finished: SUCCESS. The nightly evaluation stage was skipped."),
+    ("31-jenkins-build13-success.png", "Jenkins Build #13 succeeded on merged dev revision 86dd4f8."),
+    ("32-jenkins-build13-console.png", "Build #13 console records gateway and Phase 2 smoke success, release marker 86dd4f8, and Finished: SUCCESS. Nightly evaluation was skipped by its condition."),
 ]
 
 
@@ -53,16 +55,18 @@ def build():
         raise FileNotFoundError(f"Missing actual screenshot files: {missing}")
 
     report = fitz.open(BASE)
+    if len(report) > 10:
+        raise ValueError(f"Core report has {len(report)} pages; the brief allows at most 10")
     page = report.new_page(width=595, height=842)
-    write_line(page, "Acceptance update - 2 December 2026", 52, 17)
+    write_line(page, "Acceptance update - 3 December 2026", 52, 17)
     updates = [
         "The local k3d deployment has 14 Ready application Deployments and three",
         "Ready data StatefulSets. UI, gateway, Redis, PostgreSQL, Qdrant, scorer,",
-        "model tools, registry and Jenkins responded to live checks on 2 December.",
+        "model tools, registry and Jenkins responded to live checks on 3 December.",
         "",
-        "Jenkins Build #12 built, pushed, deployed and smoke-tested merged dev",
-        "revision 6ab3dfe. Build #5 failed and rolled back all 14 Deployments.",
-        "Screenshots 29 and 30 record Build #12; 23 and 24 record the rollback.",
+        "Jenkins Build #13 succeeded on merged dev revision 86dd4f8. Build #12",
+        "deployed 6ab3dfe. Build #5 rolled back all 14 Deployments on failure.",
+        "Screenshots 31 and 32 record Build #13; 23 and 24 record the rollback.",
         "PR #30's secret check was fixed by replacing an expired test JWT with a",
         "redaction. PRs #30 and #31 were merged into dev. The final audit update",
         "is proposed separately and needs checks on its own head.",
@@ -72,17 +76,17 @@ def build():
         "covers gateway/profile/market traffic, not heavy full Validate scoring.",
         "The gateway HPA scaled from one to four replicas during this run.",
         "",
-        "A fresh Validate run reached a saved CARD after clarification and Critic",
-        "review. One of four checked claims and one of six final scores were",
-        "supported. The verdict correctly remained INSUFFICIENT_EVIDENCE.",
+        "The latest Validate retry reached CARD after the client timed out.",
+        "Critic review left zero of six final scores supported by citations.",
+        "The verdict correctly remained INSUFFICIENT_EVIDENCE.",
         "The brief's six cited and supported scores are still unproven.",
         "",
         "The database held 2,393 cards across RubyGems, Hacker News, crates.io",
         "and GitHub after another public issue ingestion. Analyst /gaps returned",
         "zero cited gaps, so ranked validated Discover ideas remain unproven.",
         "",
-        "Python explicit tests: 282 passed, five skipped, excluding the reviewed",
-        "retrieval gate because its labels and baseline do not exist. UI: 14",
+        "Python CI tests: 287 passed, five skipped, with 100% verdict coverage;",
+        "the reviewed retrieval gate awaits labels and baseline. UI: 14",
         "tests passed, plus lint, type-check and build. The fine-tuned model",
         "comparison, independent labels and nightly evaluation remain open.",
         "",
