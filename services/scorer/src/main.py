@@ -135,7 +135,7 @@ def _validate_content(content: str, group: str, evidence: list[dict[str, Any]]):
 
 async def _hosted_fallback(messages, group, evidence, run_id):
     client = LLMClient(run_id)
-    result = await client.chat(messages, SCHEMAS[group])
+    result = await client.chat(messages, SCHEMAS[group], hosted_only=True)
     # The schema check in LLMClient validates shape; enforce our evidence rules too.
     return _validate_content(result.model_dump_json(), group, evidence), client
 

@@ -229,6 +229,8 @@ kubectl create secret generic api-keys -n idea-validator `
 
 M5 tries local Ollama first, then OpenAI, then xAI by default; set `LLM_PROVIDER_ORDER` to change that order. For Compose, pull the selected model after starting the Ollama service with `docker compose --profile app exec ollama ollama pull qwen2.5:1.5b-instruct`. Hosted fallback needs provider-specific prices in `llm-pricing`: `OPENAI_INPUT_USD_PER_MILLION`, `OPENAI_OUTPUT_USD_PER_MILLION`, `XAI_INPUT_USD_PER_MILLION`, and `XAI_OUTPUT_USD_PER_MILLION`. No provider key is required for Ollama. Never commit a populated `.env` or a Kubernetes Secret.
 
+On the local k3d cluster, `scripts\create_local_llm_secrets.ps1` reads the configured keys and prices from the ignored `.env`, sends them to Kubernetes over stdin, and prints only Secret names. Run it after creating the namespace, then `docker exec k3d-idea-validator-server-0 kubectl rollout restart deployment/tools -n idea-validator` to load the new environment. If no hosted credentials are configured, the scorer still abstains when local model generation fails.
+
 Also create the database password and JWT secret the same way (names are listed in `.env.example`).
 
 **6. Deploy**

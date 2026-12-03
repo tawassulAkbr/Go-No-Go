@@ -46,11 +46,13 @@ class LLMClient:
         }
         self.model = "unknown"
 
-    async def chat(self, messages, schema=None):
+    async def chat(self, messages, schema=None, *, hosted_only=False):
         start = time.monotonic()
         error = None
         response_record = None
         payload = {"run_id": self.run_id, "messages": messages, "max_tokens": 1400}
+        if hosted_only:
+            payload["hosted_only"] = True
         if schema:
             payload["output_schema"] = schema.model_json_schema()
         try:

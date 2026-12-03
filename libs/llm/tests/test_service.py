@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 
@@ -22,6 +24,29 @@ async def test_model_client_waits_for_local_generation(monkeypatch):
     monkeypatch.setattr(llm.httpx, "AsyncClient", client)
     await llm.LLMClient("timeout-test").chat([{"role": "user", "content": "test"}])
     assert timeouts == [180.0]
+
+
+@pytest.mark.asyncio
+async def test_hosted_fallback_flag_reaches_tool_service(monkeypatch):
+    monkeypatch.delenv("LLM_MODE", raising=False)
+    monkeypatch.setattr(llm, "record_trace", lambda *_args: None)
+    bodies = []
+    original = httpx.AsyncClient
+
+    def reply(request):
+        bodies.append(request.read().decode())
+        return httpx.Response(200, json={
+            "content": "{}", "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+            "model": "hosted", "estimated_cost_usd": 0,
+        })
+
+    monkeypatch.setattr(llm.httpx, "AsyncClient", lambda **kwargs: original(
+        transport=httpx.MockTransport(reply), **kwargs
+    ))
+    await llm.LLMClient("hosted-fallback").chat(
+        [{"role": "user", "content": "test"}], hosted_only=True
+    )
+    assert json.loads(bodies[0])["hosted_only"] is True
 
 
 @pytest.mark.asyncio
