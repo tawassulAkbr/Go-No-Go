@@ -80,6 +80,8 @@ def build():
         "The gateway HPA scaled from one to four replicas during this run.",
         "Full Validate had six valid resource samples before Metrics Server",
         "stopped reporting one pod; this is not a complete 50-call study.",
+        "A later full Validate stress attempt overloaded the single node;",
+        "live readiness must be restored and checked before demonstration.",
         "",
         "The latest combined Validate retry reached CARD with six preliminary",
         "scores and six Critic judgments, all not supported by source quotes.",
