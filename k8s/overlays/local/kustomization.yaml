@@ -34,3 +34,16 @@ patches:
     - op: replace
       path: /spec/template/spec/containers/1/livenessProbe/failureThreshold
       value: 6
+- target:
+    kind: StatefulSet
+    name: postgres
+  patch: |-
+    - op: add
+      path: /spec/template/spec/containers/0/readinessProbe/timeoutSeconds
+      value: 5
+    - op: add
+      path: /spec/template/spec/containers/0/livenessProbe/timeoutSeconds
+      value: 5
+    - op: add
+      path: /spec/template/spec/containers/0/livenessProbe/failureThreshold
+      value: 6
