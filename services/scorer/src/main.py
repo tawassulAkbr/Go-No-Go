@@ -132,15 +132,22 @@ def _validate_content(content: str, group: str, evidence: list[dict[str, Any]]):
     parsed = SCHEMAS[group].model_validate_json(content)
     evidence_ids = {item["evidence_id"] for item in evidence}
     card_ids = {item.get("card_id") for item in evidence}
-    for dimension in DIMENSIONS[group]:
-        rating = getattr(parsed, dimension)
-        if not set(rating.evidence_ids) <= evidence_ids:
-            raise ValueError("model cited evidence that was not supplied")
     if group == "competition":
         if parsed.closest_product and parsed.closest_product not in card_ids:
             raise ValueError("model named a competitor that was not supplied")
         if parsed.same_core_features and not parsed.closest_product:
             raise ValueError("duplicate claim requires a supplied competitor")
+    for dimension in DIMENSIONS[group]:
+        rating = getattr(parsed, dimension)
+        if not set(rating.evidence_ids) <= evidence_ids:
+            raise ValueError("model cited evidence that was not supplied")
+        cited = [
+            str(item.get("quote", ""))[:500]
+            for item in evidence
+            if item["evidence_id"] in rating.evidence_ids
+        ]
+        if not any(rating.reason.strip() in quote for quote in cited):
+            raise ValueError("model reason is not an exact cited evidence excerpt")
     return parsed
 
 
