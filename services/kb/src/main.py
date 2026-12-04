@@ -57,6 +57,22 @@ class SearchResponse(StrictModel):
     cache_hit: bool
 
 
+class EvidenceResolveRequest(StrictModel):
+    evidence_ids: list[str] = Field(min_length=1, max_length=300)
+
+
+class ResolvedEvidence(StrictModel):
+    evidence_id: str
+    card_id: str
+    quote: str
+    source: str
+    url: str
+
+
+class EvidenceResolveResponse(StrictModel):
+    evidence: list[ResolvedEvidence]
+
+
 class StatsResponse(StrictModel):
     cards: int = Field(ge=0)
     sources: dict[str, int]
@@ -142,6 +158,25 @@ def stats():
 def refresh():
     retrieval.cache_clear()
     return {"cards": len(retrieval().cards), "kb_version": retrieval().version}
+
+
+@app.post("/evidence/resolve", response_model=EvidenceResolveResponse)
+def resolve_evidence(request: EvidenceResolveRequest):
+    index = retrieval()
+    evidence = []
+    for evidence_id in dict.fromkeys(request.evidence_ids):
+        match = index.by_id.get(evidence_id)
+        if match is None:
+            continue
+        card, quote = match
+        evidence.append(ResolvedEvidence(
+            evidence_id=evidence_id,
+            card_id=card.id,
+            quote=quote,
+            source=card.source,
+            url=str(card.url),
+        ))
+    return EvidenceResolveResponse(evidence=evidence)
 
 
 @app.post("/search", response_model=SearchResponse)
