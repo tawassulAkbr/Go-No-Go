@@ -156,6 +156,22 @@ async def test_approval_restart_and_decline(harness, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_interrupted_scoring_run_can_continue_from_persisted_state(harness):
+    complete = await start()
+    interrupted = copy.deepcopy(complete)
+    interrupted["phase"] = workflow.S.SCORING
+    interrupted.pop("verdict", None)
+    harness.rows[f"/runs/{complete['run_id']}"]["state_json"] = interrupted
+
+    recovered = await workflow.resume(
+        complete["run_id"], "continue", workflow.Resume(user_id="student")
+    )
+
+    assert recovered["phase"] == workflow.S.CARD
+    assert recovered["verdict"]["verdict"]
+
+
+@pytest.mark.asyncio
 async def test_unavailable_or_empty_evidence(harness):
     harness.items = []
     for unavailable in (False, True):

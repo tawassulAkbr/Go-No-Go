@@ -198,3 +198,60 @@ async def test_public_discover_rejects_unreviewed_candidates_and_objections():
         with pytest.raises(HTTPException) as error:
             await discover(sample(**changes))
         assert error.value.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_discover_bounds_live_kb_evidence_before_model_calls(monkeypatch):
+    class FakeClient:
+        def __init__(self, _run_id):
+            pass
+
+        async def chat(self, messages, schema):
+            if schema is CandidateBatch:
+                base = sample().candidates[0].model_dump()
+                return CandidateBatch.model_validate({"candidates": [
+                    {**base, "id": f"idea-{number}", "title": f"Research planner {number}"}
+                    for number in range(5)
+                ]})
+            assert len(messages[1]["content"]) <= 16000
+            if schema is GapFindingBatch:
+                return GapFindingBatch(findings=[])
+            return ObjectionBatch(objections=[])
+
+    async def fake_service(_name, _method, path, body):
+        assert path == "/search"
+        return {"evidence": [{
+            "evidence_id": f"product-{number}#c0", "card_id": f"product-{number}",
+            "quote": "An interview scheduling product. " * 100,
+            "url": f"https://example.org/product-{number}",
+        } for number in range(10)]}
+
+    monkeypatch.setattr(ideation, "LLMClient", FakeClient)
+    monkeypatch.setattr(ideation, "service", fake_service)
+    result = await discover(sample(candidates=[]))
+    assert result["state"] == "ready_for_validation"
+
+
+@pytest.mark.asyncio
+async def test_discover_drops_ideator_candidates_with_unknown_citations(monkeypatch):
+    class FakeClient:
+        def __init__(self, _run_id):
+            pass
+
+        async def chat(self, _messages, schema):
+            if schema is CandidateBatch:
+                valid = sample().candidates[0].model_dump()
+                invalid = {**valid, "id": "idea-invented", "evidence_ids": ["invented#c0"]}
+                return CandidateBatch.model_validate({"candidates": [invalid, valid]})
+            if schema is GapFindingBatch:
+                return GapFindingBatch(findings=[])
+            return ObjectionBatch(objections=[])
+
+    async def fake_service(_name, _method, path, _body):
+        assert path == "/search"
+        return {"evidence": []}
+
+    monkeypatch.setattr(ideation, "LLMClient", FakeClient)
+    monkeypatch.setattr(ideation, "service", fake_service)
+    result = await discover(sample(candidates=[]))
+    assert [row["id"] for row in result["results"]] == ["idea-1"]

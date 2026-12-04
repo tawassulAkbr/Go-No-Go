@@ -619,7 +619,9 @@ async def resume(rid: str, action: str, body: Resume):
         if row["user_id"] != body.user_id or row["mode"] != "validate":
             raise HTTPException(404, "Run unavailable")
         s = row["state_json"]
-        if action == "answer" and s["phase"] == S.WAIT_USER:
+        if action == "continue" and s["phase"] in ACTIVE:
+            pass
+        elif action == "answer" and s["phase"] == S.WAIT_USER:
             import re
 
             match = re.fullmatch(

@@ -31,9 +31,11 @@ async def test_gateway_keeps_long_running_scoring_request_open(monkeypatch):
 
     monkeypatch.setattr(gateway.httpx, "AsyncClient", Client)
     await gateway.call_service(gateway.ORCHESTRATOR_URL, "GET", "/ready")
+    await gateway.call_service(gateway.IDEATION_URL, "POST", "/discover")
     await gateway.call_service(gateway.PROFILE_URL, "GET", "/ready")
     assert timeouts[0].read == 900.0
-    assert timeouts[1].read == 8.0
+    assert timeouts[1].read == 900.0
+    assert timeouts[2].read == 8.0
 
 
 def test_container_snapshot_path_prefers_configured_path():
@@ -207,6 +209,12 @@ def test_authenticated_phase9_discover_uses_profile_snapshot_niche_and_gap_evide
         if method == "GET" and path == "/gaps":
             assert params == {"niche": "niche_1"}
             return {"gaps": [{"gap_id": "gap_1", "niche": "niche_1", "description": "Interview scheduling is difficult", "evidence_ids": ["card-1#c0", "card-2#c0"], "strength": 2}]}
+        if method == "POST" and path == "/evidence/resolve":
+            assert json_body == {"evidence_ids": ["card-1#c0", "card-2#c0"]}
+            return {"evidence": [
+                {"evidence_id": "card-1#c0", "card_id": "card-1", "quote": "Research interviews are difficult", "url": "https://example.org/one", "source": "hn"},
+                {"evidence_id": "card-2#c0", "card_id": "card-2", "quote": "Scheduling interviews is difficult", "url": "https://example.org/two", "source": "hn"},
+            ]}
         if method == "POST" and path == "/discover":
             assert json_body["budget_approved"] is True
             assert {row["evidence_id"] for row in json_body["evidence"]} == {"card-1#c0", "card-2#c0"}
@@ -228,6 +236,30 @@ def test_authenticated_phase9_discover_uses_profile_snapshot_niche_and_gap_evide
     assert response.json()["niche"] == "Research Tools"
 
 
+def test_discover_uses_newly_ingested_kb_gap_evidence_not_bundled_snapshot(client, monkeypatch):
+    async def fake_call(_base, method, path, *, json_body=None, params=None):
+        if method == "GET" and path == "/users/student-1/profile":
+            return {"skills": ["python"], "hours_per_week": 10, "weeks_available": 8, "team_size": 1}
+        if method == "GET" and path == "/niches":
+            return {"niches": [{"id": "niche_1", "name": "Offline Tools"}]}
+        if method == "GET" and path == "/gaps":
+            return {"gaps": [{"gap_id": "gap_live", "niche": "niche_1", "description": "Offline queue lacks a switch", "evidence_ids": ["new-card#c0"], "strength": 1}]}
+        if method == "POST" and path == "/evidence/resolve":
+            assert json_body == {"evidence_ids": ["new-card#c0"]}
+            return {"evidence": [{"evidence_id": "new-card#c0", "card_id": "new-card", "quote": "Please add an offline queue switch", "url": "https://example.org/new", "source": "github"}]}
+        if method == "POST" and path == "/discover":
+            assert json_body["evidence"][0]["quote"] == "Please add an offline queue switch"
+            return {"state": "ready_for_validation", "results": [], "debate": []}
+        raise AssertionError((method, path, params))
+
+    monkeypatch.setattr(gateway, "call_service", fake_call)
+    monkeypatch.setattr(gateway, "market_cards", lambda: [])
+    token = gateway.issue_token({"id": "student-1", "email": "student@example.edu"})
+    response = client.post("/discover/ideas", json={"niche": "niche_1", "approve_budget": True}, headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200, response.text
+    assert response.json()["evidence"][0]["evidence_id"] == "new-card#c0"
+
+
 def test_phase9_discover_validates_survivors_and_returns_rankable_verdicts(client, monkeypatch):
     async def fake_call(_base, method, path, *, json_body=None, params=None):
         if method == "GET" and path == "/users/student-1/profile":
@@ -236,6 +268,8 @@ def test_phase9_discover_validates_survivors_and_returns_rankable_verdicts(clien
             return {"niches": [{"id": "niche_1", "name": "Research Tools"}]}
         if method == "GET" and path == "/gaps":
             return {"gaps": [{"gap_id": "gap_1", "niche": "niche_1", "description": "Interview scheduling is difficult", "evidence_ids": ["card-1#c0"], "strength": 2}]}
+        if method == "POST" and path == "/evidence/resolve":
+            return {"evidence": [{"evidence_id": "card-1#c0", "card_id": "card-1", "quote": "Research interviews are difficult", "url": "https://example.org/one", "source": "hn"}]}
         if method == "POST" and path == "/discover":
             return {"state": "ready_for_validation", "results": [{
                 "id": "candidate-1", "title": "Research Interview Planner",
@@ -279,6 +313,20 @@ def test_phase9_discover_requires_explicit_model_budget_approval(client):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 402
+
+
+def test_gateway_can_continue_an_interrupted_owned_validate_run(client, monkeypatch):
+    async def fake_call(base, method, path, *, json_body=None, params=None):
+        assert base == gateway.ORCHESTRATOR_URL
+        assert method == "POST" and path == "/runs/run-1/continue"
+        assert json_body == {"user_id": "student-1"}
+        return {"run_id": "run-1", "phase": "CARD", "state": "done"}
+
+    monkeypatch.setattr(gateway, "call_service", fake_call)
+    token = gateway.issue_token({"id": "student-1", "email": "student@example.edu"})
+    response = client.post("/runs/run-1/continue", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200, response.text
+    assert response.json()["phase"] == "CARD"
 
 
 def test_run_state_is_not_visible_to_another_account(client):
