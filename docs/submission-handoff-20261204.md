@@ -1,5 +1,19 @@
 # Submission handoff — 4 December 2026
 
+## Acceptance follow-up on 4 December
+
+The live Discover citation boundary, Ideation request timeout and evidence
+size, invalid Ideator citation handling, and interrupted Validate recovery were
+fixed and tested in the local cluster. The measured attempts and limits are in
+[`evidence/acceptance-20261204.md`](evidence/acceptance-20261204.md).
+
+Twelve distinct completed Validate cases are preserved locally in the ignored
+`review-input/` directory, with separate pending sheets for Tawassul and
+Ayesha. All twelve verdicts were `INSUFFICIENT_EVIDENCE`; none is a confirmed
+member label. The real Phase 12 template and fine-tuning dataset gates still
+reject the missing reviewed inputs. A ranked Discover result, six supported
+Validate scores, a trained GGUF, and its comparison remain unverified.
+
 This is the measured state after PRs #37 and #38 merged into `dev` at
 `75db946`. It is a review task for Tawassul and Ayesha, not a claim that
 the remaining acceptance experiments are complete.
