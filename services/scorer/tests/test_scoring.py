@@ -30,13 +30,15 @@ def request(group="demand"):
 def test_local_prompt_bounds_long_evidence_without_losing_citation(monkeypatch):
     monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
     task = request()
-    task.evidence = [{
-        "evidence_id": "card_a#c0",
-        "card_id": "card_a",
-        "source": "github",
-        "url": "https://example.org/full-record",
-        "quote": "Users need offline notes. " + "More detail. " * 160,
-    }]
+    task.evidence = [
+        {
+            "evidence_id": "card_a#c0",
+            "card_id": "card_a",
+            "source": "github",
+            "url": "https://example.org/full-record",
+            "quote": "Users need offline notes. " + "More detail. " * 160,
+        }
+    ]
 
     user = json.loads(main._messages(task)[1]["content"])
     excerpt = user["evidence"][0]
@@ -148,6 +150,7 @@ async def test_local_completion_calls_ollama_native_chat(monkeypatch):
         return httpx.Response(200, json={"message": {"content": "{}"}})
 
     original = httpx.AsyncClient
+
     def client(**kwargs):
         timeouts.append(kwargs["timeout"])
         return original(transport=httpx.MockTransport(reply), **kwargs)

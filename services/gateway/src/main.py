@@ -649,20 +649,23 @@ async def discover_ideas(
             "/evidence/resolve",
             json_body={"evidence_ids": sorted(evidence_ids)},
         )
-        if evidence_ids else {"evidence": []}
+        if evidence_ids
+        else {"evidence": []}
     )
     cards = {row["evidence_id"]: row for row in resolved["evidence"]}
     chosen_gaps = [
-        gap for gap in chosen_gaps
-        if set(gap["evidence_ids"]) <= cards.keys()
+        gap for gap in chosen_gaps if set(gap["evidence_ids"]) <= cards.keys()
     ]
     if not chosen_gaps:
         raise HTTPException(
             422, "No recurring, source-cited gaps are available for this niche"
         )
-    evidence = [cards[evidence_id] for evidence_id in sorted({
-        evidence_id for gap in chosen_gaps for evidence_id in gap["evidence_ids"]
-    })]
+    evidence = [
+        cards[evidence_id]
+        for evidence_id in sorted(
+            {evidence_id for gap in chosen_gaps for evidence_id in gap["evidence_ids"]}
+        )
+    ]
     run_id = str(uuid4())
     result = await call_service(
         IDEATION_URL,
@@ -1059,8 +1062,12 @@ async def challenge(
         os.getenv("CRITIC_URL", "http://critic:8000"),
         "POST",
         "/check",
-        json_body={"run_id": run_id, "claims": [claim], "evidence": rows,
-                   "require_objection": True},
+        json_body={
+            "run_id": run_id,
+            "claims": [claim],
+            "evidence": rows,
+            "require_objection": True,
+        },
     )
     reviewed = result["claims"][0]
     response = {**reviewed, "message": reviewed["reason"]}

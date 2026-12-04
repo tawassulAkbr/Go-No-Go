@@ -444,7 +444,8 @@ def llm(body: LLM):
                 req,
                 limits["max_bytes"],
                 timeout=float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "120"))
-                if name == "ollama" else None,
+                if name == "ollama"
+                else None,
             )
             if status != 200 or cut:
                 raise ValueError("Hosted model unavailable")

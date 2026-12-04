@@ -340,9 +340,9 @@ async def discover(body: Request):
         )
         for item in matches.get("evidence", []):
             try:
-                record = Evidence.model_validate({
-                    **item, "quote": str(item.get("quote", ""))[:500]
-                })
+                record = Evidence.model_validate(
+                    {**item, "quote": str(item.get("quote", ""))[:500]}
+                )
             except (TypeError, ValidationError):
                 continue
             if record.evidence_id not in evidence_by_id:

@@ -175,7 +175,8 @@ class TraceStore:
             ):
                 temporary = path.with_suffix(".json.tmp")
                 temporary.write_text(
-                    json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+                    json.dumps(report, indent=2, sort_keys=True) + "\n",
+                    encoding="utf-8",
                 )
                 temporary.replace(path)
         return report

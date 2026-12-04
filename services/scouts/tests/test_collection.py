@@ -17,10 +17,19 @@ def test_github_issue_search_forwards_kind_without_database(monkeypatch):
 
     def route(request):
         payloads.append(json.loads(request.content))
-        return httpx.Response(200, json={
-            "items": [{"name": "Offline notes request", "url": "https://github.com/example/repo/issues/1"}],
-            "fetched_at": "2026-12-02", "cursor": None,
-        })
+        return httpx.Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "name": "Offline notes request",
+                        "url": "https://github.com/example/repo/issues/1",
+                    }
+                ],
+                "fetched_at": "2026-12-02",
+                "cursor": None,
+            },
+        )
 
     class Database:
         def __enter__(self):
@@ -36,10 +45,15 @@ def test_github_issue_search_forwards_kind_without_database(monkeypatch):
     monkeypatch.setattr(scouts.httpx, "Client", lambda **_: client)
     monkeypatch.setattr(scouts, "connect", Database)
     monkeypatch.setattr(scouts, "trace_step", lambda *_: nullcontext())
-    result = scouts.collect(Plan(
-        source="github", kind="issues", query="offline notes",
-        run_id="github-issues-unit", limit=1,
-    ))
+    result = scouts.collect(
+        Plan(
+            source="github",
+            kind="issues",
+            query="offline notes",
+            run_id="github-issues-unit",
+            limit=1,
+        )
+    )
     assert result["collected"] == 1
     assert payloads[0]["params"]["kind"] == "issues"
 
@@ -79,7 +93,12 @@ def test_github_issue_kind_reaches_tool_connector(migrated_db, monkeypatch):
         return httpx.Response(
             200,
             json={
-                "items": [{"name": "I wish there was a planner", "url": "https://github.com/a/b/issues/1"}],
+                "items": [
+                    {
+                        "name": "I wish there was a planner",
+                        "url": "https://github.com/a/b/issues/1",
+                    }
+                ],
                 "fetched_at": "2026-12-02T00:00:00Z",
                 "cursor": None,
             },
@@ -90,7 +109,13 @@ def test_github_issue_kind_reaches_tool_connector(migrated_db, monkeypatch):
         monkeypatch.setattr(scouts.httpx, "Client", lambda **_: client)
         response = api.post(
             "/scout",
-            json={"source": "github", "kind": "issues", "query": '"I wish there was"', "run_id": "issues", "limit": 1},
+            json={
+                "source": "github",
+                "kind": "issues",
+                "query": '"I wish there was"',
+                "run_id": "issues",
+                "limit": 1,
+            },
         )
     assert response.status_code == 200
     assert '"kind":"issues"' in payloads[0]
@@ -112,13 +137,24 @@ def test_github_issue_plan_without_database(monkeypatch):
 
     def route(request):
         payloads.append(json.loads(request.read()))
-        return httpx.Response(200, json={"items": [], "fetched_at": "2026-12-02T00:00:00Z", "cursor": None})
+        return httpx.Response(
+            200,
+            json={"items": [], "fetched_at": "2026-12-02T00:00:00Z", "cursor": None},
+        )
 
     client = httpx.Client(base_url="http://tools", transport=httpx.MockTransport(route))
     monkeypatch.setattr(scouts.httpx, "Client", lambda **_: client)
     monkeypatch.setattr(scouts, "connect", FakeDB)
     monkeypatch.setattr(scouts, "trace_step", lambda *_: nullcontext())
-    result = scouts.collect(scouts.Plan(source="github", kind="issues", query='"I wish there was"', run_id="issues", limit=1))
+    result = scouts.collect(
+        scouts.Plan(
+            source="github",
+            kind="issues",
+            query='"I wish there was"',
+            run_id="issues",
+            limit=1,
+        )
+    )
     assert result["collected"] == 0
     assert payloads[0]["params"]["kind"] == "issues"
     assert payloads[0]["params"]["query"] == '"I wish there was"'

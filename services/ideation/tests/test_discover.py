@@ -71,9 +71,16 @@ def test_evidence_backed_duplicate_drops_idea():
 
 
 def test_reviewed_legal_blocker_drops_idea():
-    req = sample(objections={"idea-1": [{
-        "kind": "legal", "evidence_ids": ["card-1#c0"],
-    }]})
+    req = sample(
+        objections={
+            "idea-1": [
+                {
+                    "kind": "legal",
+                    "evidence_ids": ["card-1#c0"],
+                }
+            ]
+        }
+    )
     result = run(req)
     assert result["state"] == "no_survivors"
     assert result["debate"][0]["defeated"] is True

@@ -131,4 +131,6 @@ def test_status_reports_unfinished_fields_without_importing(tmp_path, monkeypatc
     status = import_review.review_status(answers)
     assert status["queries"] == 1
     assert status["candidate_rows"] == 2
-    assert all(value == 0 for key, value in status.items() if key.startswith("missing_"))
+    assert all(
+        value == 0 for key, value in status.items() if key.startswith("missing_")
+    )

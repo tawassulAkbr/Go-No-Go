@@ -7,7 +7,10 @@ from scripts import smoke_gateway
 
 class SmokeGatewayTests(unittest.TestCase):
     def test_full_validate_retries_transient_state_poll_timeout(self):
-        cited = [{"dimension": f"d{i}", "abstained": False, "evidence_ids": ["card#c0"]} for i in range(6)]
+        cited = [
+            {"dimension": f"d{i}", "abstained": False, "evidence_ids": ["card#c0"]}
+            for i in range(6)
+        ]
         calls = 0
 
         def request(method, path, body=None, token=None, timeout=30):
@@ -23,7 +26,10 @@ class SmokeGatewayTests(unittest.TestCase):
 
     def test_full_validate_polls_card_after_long_answer_connection_closes(self):
         calls = []
-        cited = [{"dimension": f"d{i}", "abstained": False, "evidence_ids": ["card#c0"]} for i in range(6)]
+        cited = [
+            {"dimension": f"d{i}", "abstained": False, "evidence_ids": ["card#c0"]}
+            for i in range(6)
+        ]
 
         def request(method, path, body=None, token=None, timeout=30):
             calls.append((method, path))
@@ -52,15 +58,27 @@ class SmokeGatewayTests(unittest.TestCase):
                 return {"results": []}
             return {"run_id": "run-1", "user_id": "u-1", "phase": "INTAKE"}
 
-        with patch.dict(smoke_gateway.os.environ, {
-            "SMOKE_IDEA": "Offline note-taking app for researchers",
-            "SMOKE_AUDIENCE": "researchers",
-        }), patch.object(smoke_gateway, "request", side_effect=request):
+        with (
+            patch.dict(
+                smoke_gateway.os.environ,
+                {
+                    "SMOKE_IDEA": "Offline note-taking app for researchers",
+                    "SMOKE_AUDIENCE": "researchers",
+                },
+            ),
+            patch.object(smoke_gateway, "request", side_effect=request),
+        ):
             smoke_gateway.run("http://localhost:8080")
-        self.assertIn(("/api/validate", {
-            "idea": "Offline note-taking app for researchers",
-            "audience": "researchers",
-        }), calls)
+        self.assertIn(
+            (
+                "/api/validate",
+                {
+                    "idea": "Offline note-taking app for researchers",
+                    "audience": "researchers",
+                },
+            ),
+            calls,
+        )
 
     def test_real_authenticated_flow(self):
         calls = []
@@ -84,11 +102,17 @@ class SmokeGatewayTests(unittest.TestCase):
 
         with patch.object(smoke_gateway, "request", side_effect=request):
             smoke_gateway.run("http://localhost:8080")
-        self.assertEqual([row[1] for row in calls], [
-            "/api/ready", "/api/auth/register", "/api/profile",
-            "/api/market/search?q=study&limit=3", "/api/validate",
-            "/api/runs/run-1",
-        ])
+        self.assertEqual(
+            [row[1] for row in calls],
+            [
+                "/api/ready",
+                "/api/auth/register",
+                "/api/profile",
+                "/api/market/search?q=study&limit=3",
+                "/api/validate",
+                "/api/runs/run-1",
+            ],
+        )
         self.assertEqual(calls[4][3], "test-token")
 
     def test_rejects_missing_run_id(self):
@@ -115,10 +139,16 @@ class SmokeGatewayTests(unittest.TestCase):
             if path.endswith("/answer"):
                 return {
                     "phase": "CARD",
-                    "verdict": {"scores": [
-                        {"dimension": str(i), "abstained": False, "evidence_ids": ["card#c0"]}
-                        for i in range(6)
-                    ]},
+                    "verdict": {
+                        "scores": [
+                            {
+                                "dimension": str(i),
+                                "abstained": False,
+                                "evidence_ids": ["card#c0"],
+                            }
+                            for i in range(6)
+                        ]
+                    },
                 }
             return {"phase": "WAIT_USER"}
 
@@ -134,10 +164,12 @@ class SmokeGatewayTests(unittest.TestCase):
             "request",
             return_value={
                 "phase": "CARD",
-                "verdict": {"scores": [
-                    {"dimension": str(i), "abstained": True, "evidence_ids": []}
-                    for i in range(6)
-                ]},
+                "verdict": {
+                    "scores": [
+                        {"dimension": str(i), "abstained": True, "evidence_ids": []}
+                        for i in range(6)
+                    ]
+                },
             },
         ):
             with self.assertRaisesRegex(RuntimeError, "six cited scores"):

@@ -134,7 +134,9 @@ def scoring_evidence(s, group):
     """Keep a small, source-diverse prompt while preserving retrieval order."""
     limit = max(1, min(8, int(os.getenv("SCORER_EVIDENCE_LIMIT", "4"))))
     by_id = {row["evidence_id"]: row for row in s["results"]}
-    ranked = [by_id[eid] for eid in s.get("group_ids", {}).get(group, []) if eid in by_id]
+    ranked = [
+        by_id[eid] for eid in s.get("group_ids", {}).get(group, []) if eid in by_id
+    ]
     selected = []
     seen_sources = set()
     for row in ranked:
@@ -245,12 +247,28 @@ async def search(s):
     # A reranker can rank every candidate even when the corpus has no match.
     # Require two idea-specific terms before promoting a card into score evidence.
     generic = {
-        "about", "allows", "build", "create", "helps", "ideas", "need",
-        "people", "project", "students", "system", "their", "there",
-        "tools", "university", "users", "with", "would",
+        "about",
+        "allows",
+        "build",
+        "create",
+        "helps",
+        "ideas",
+        "need",
+        "people",
+        "project",
+        "students",
+        "system",
+        "their",
+        "there",
+        "tools",
+        "university",
+        "users",
+        "with",
+        "would",
     }
     idea_terms = {
-        term for term in re.findall(r"[a-z0-9]+", s["idea"].casefold())
+        term
+        for term in re.findall(r"[a-z0-9]+", s["idea"].casefold())
         if len(term) >= 4 and term not in generic
     }
 
@@ -487,7 +505,10 @@ async def advance(s):
                             )
                             statuses = {c["id"]: c["status"] for c in checked["claims"]}
                             cached.update(
-                                {claim_key(c): statuses.get(c["id"], "not_supported") for c in pending}
+                                {
+                                    claim_key(c): statuses.get(c["id"], "not_supported")
+                                    for c in pending
+                                }
                             )
                         supported = {
                             c["id"]
@@ -511,12 +532,17 @@ async def advance(s):
                     ]
                     if "competition" not in supported:
                         s["evaluation"].pop("duplicate_product", None)
-                await event(s, "critic_review", {
-                    "claims_checked": len(claims),
-                    "claims_supported": sum(
-                        not score["abstained"] for score in s["evaluation"]["scores"]
-                    ),
-                })
+                await event(
+                    s,
+                    "critic_review",
+                    {
+                        "claims_checked": len(claims),
+                        "claims_supported": sum(
+                            not score["abstained"]
+                            for score in s["evaluation"]["scores"]
+                        ),
+                    },
+                )
                 move(s, S.STABILITY)
             elif p == S.STABILITY:
                 s["verdict"] = await service(

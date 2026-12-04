@@ -169,13 +169,15 @@ def resolve_evidence(request: EvidenceResolveRequest):
         if match is None:
             continue
         card, quote = match
-        evidence.append(ResolvedEvidence(
-            evidence_id=evidence_id,
-            card_id=card.id,
-            quote=quote,
-            source=card.source,
-            url=str(card.url),
-        ))
+        evidence.append(
+            ResolvedEvidence(
+                evidence_id=evidence_id,
+                card_id=card.id,
+                quote=quote,
+                source=card.source,
+                url=str(card.url),
+            )
+        )
     return EvidenceResolveResponse(evidence=evidence)
 
 

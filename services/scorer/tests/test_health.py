@@ -33,6 +33,7 @@ async def test_missing_ollama_model_requires_a_working_hosted_provider(monkeypat
         return httpx.Response(404 if request.url.path == "/api/show" else 503)
 
     original = httpx.AsyncClient
+
     def mocked_client(**kwargs):
         timeouts.append(kwargs["timeout"])
         return original(transport=httpx.MockTransport(reply), **kwargs)
