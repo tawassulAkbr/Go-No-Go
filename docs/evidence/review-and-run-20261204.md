@@ -27,6 +27,12 @@ nonempty relevance labels. No human-rated baseline was written.
 The candidate preparation command validated 12 persisted CARD runs with 12
 distinct idea IDs and saved a private candidate file in ignored
 `review-input/`. All 12 recorded verdicts are `INSUFFICIENT_EVIDENCE`.
+Those IDs represent only three recurring idea descriptions: seven offline
+research-note runs, four study-planner runs, and one offline-queue run. They
+cannot stand in for 30 genuinely different ideas. A private
+`review-input/phase12_ai_review_draft.csv` records the engine outcome,
+supported-dimension count and an AI rationale for each case. It is explicitly
+marked `AI_DRAFT_NOT_MEMBER_LABEL` and does not fill either member sheet.
 The Phase 12 template stopped because `ids.txt` has zero reserved IDs; its
 minimum is 30. Tuning stopped because the adjudicated label file is absent.
 
