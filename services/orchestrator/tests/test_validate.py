@@ -202,6 +202,25 @@ def test_scoring_evidence_limits_prompt_and_keeps_source_diversity():
 
 
 @pytest.mark.asyncio
+async def test_search_excludes_cards_unrelated_to_the_idea(monkeypatch):
+    records = [
+        {**EVIDENCE[0], "quote": "Campus food rescue sends students discount notifications."},
+        {**EVIDENCE[1], "quote": "Students need a study planner for assignments and deadlines."},
+    ]
+
+    async def kb(_name, _method, _path, _body):
+        return {"evidence": records, "kb_version": "test-kb"}
+
+    monkeypatch.setattr(workflow, "service", kb)
+    state = {"idea": "A study planner for university students and assignments", "results": []}
+
+    await workflow.search(state)
+
+    assert [item["evidence_id"] for item in state["results"]] == ["card_1#c0"]
+    assert state["group_ids"]["demand"] == ["card_1#c0"]
+
+
+@pytest.mark.asyncio
 async def test_invalid_json_replay(harness, monkeypatch, tmp_path):
     import shutil
 
