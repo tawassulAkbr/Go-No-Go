@@ -27,7 +27,9 @@ def read_sheet(path: Path):
                         "your_answer_yes_no": values[2] or "",
                         "your_name": values[3] or "",
                         "card_id": values[5],
-                        "link_works": None,
+                        "link_works": (values[9] or "") if len(values) > 9 else "",
+                        "human_query": (values[7] or "") if len(values) > 7 else "",
+                        "query_author": (values[8] or "") if len(values) > 8 else "",
                     }
         finally:
             workbook.close()
@@ -46,7 +48,9 @@ def read_sheet(path: Path):
                 or "",
                 "your_name": row.get("reviewer") or row.get("your_name") or "",
                 "card_id": row.get("candidate_card_id") or row.get("card_id") or "",
-                "link_works": row.get("link_works_yes_no_unclear"),
+                "link_works": row.get("link_works_yes_no_unclear") or "",
+                "human_query": row.get("human_query") or "",
+                "query_author": row.get("query_author") or "",
             }
 
 
@@ -77,12 +81,12 @@ def import_rows(
 
     output = []
     for item in current:
-        query = item["query"]
+        query = item.get("draft_query", item["query"])
         rows = judged[query]
         missing = expected[query] - {str(row["card_id"]).strip() for row in rows}
         if missing:
             raise ValueError(f"Missing candidate review for {query}: {sorted(missing)}")
-        if path.suffix.lower() == ".csv" and any(
+        if any(
             row["link_works"] is not None
             and row["link_works"].strip().lower() not in {"yes", "no"}
             for row in rows
@@ -108,8 +112,16 @@ def import_rows(
                 if name.strip()
             }
         )
-        if not reviewers:
+        if any(not row["your_name"].strip() for row in rows) or not reviewers:
             raise ValueError(f"Missing reviewer for: {query}")
+        rewrites = {row["human_query"].strip() for row in rows}
+        authors = {row["query_author"].strip() for row in rows}
+        if len(rewrites) != 1 or "" in rewrites or query in rewrites:
+            raise ValueError(
+                f"Missing or inconsistent human query rewrite for: {query}"
+            )
+        if len(authors) != 1 or "" in authors or not authors <= set(reviewers):
+            raise ValueError(f"Missing or inconsistent query author for: {query}")
         relevant = sorted(
             {
                 row["card_id"]
@@ -121,22 +133,62 @@ def import_rows(
             raise ValueError(f"No relevant card selected for: {query}")
         output.append(
             {
-                "query": query,
+                "query": rewrites.pop(),
+                "draft_query": query,
                 "relevant_card_ids": relevant,
                 "review_status": "verified",
                 "reviewers": reviewers,
+                "query_author": authors.pop(),
             }
         )
 
-    if len({name for item in output for name in item["reviewers"]}) < 2:
+    if len({name.casefold() for item in output for name in item["reviewers"]}) < 2:
         raise ValueError("Judgments must include both team members")
+    if len({item["query"].casefold() for item in output}) != len(output):
+        raise ValueError("Human query rewrites must be unique")
+    if (
+        len(output) >= 20
+        and len({item["query_author"].casefold() for item in output}) < 2
+    ):
+        raise ValueError("Both team members must author queries")
     return output
+
+
+def review_status(path: Path = SHEET) -> dict[str, int]:
+    rows = list(read_sheet(path))
+    checks = {
+        "link": lambda row: row["link_works"] is None
+        or str(row["link_works"]).strip().lower() in {"yes", "no"},
+        "relevance": lambda row: str(row["your_answer_yes_no"]).strip().lower()
+        in {"yes", "no"},
+        "reviewer": lambda row: bool(str(row["your_name"]).strip()),
+        "human_query": lambda row: bool(str(row["human_query"]).strip())
+        and row["human_query"].strip() != row["search_query"].strip(),
+        "query_author": lambda row: bool(str(row["query_author"]).strip()),
+    }
+    missing = {
+        f"missing_{name}": sum(not check(row) for row in rows)
+        for name, check in checks.items()
+    }
+    return {
+        "queries": len({row["search_query"] for row in rows}),
+        "candidate_rows": len(rows),
+        **missing,
+    }
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("sheet", nargs="?", type=Path, default=SHEET)
+    parser.add_argument(
+        "--status",
+        action="store_true",
+        help="Show unfinished human review fields without changing labels",
+    )
     args = parser.parse_args()
+    if args.status:
+        print(json.dumps(review_status(args.sheet), indent=2))
+        return
     rows = import_rows(args.sheet)
     QUERIES.write_text(
         "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"

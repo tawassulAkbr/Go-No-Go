@@ -1,19 +1,33 @@
 pipeline {
   agent any
-  options { timestamps(); skipDefaultCheckout(true) }
+  parameters {
+    string(name: 'SMOKE_BASE_URL', defaultValue: 'http://host.docker.internal:18080',
+      description: 'Ingress URL reachable from the Jenkins container')
+  }
+  options {
+    timestamps()
+    skipDefaultCheckout(true)
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+  }
   triggers {
     pollSCM('H/2 * * * *')
-    cron('H H * * *')
+    cron('H 2 * * *')
   }
   environment {
-    SMOKE_BASE_URL = 'http://host.docker.internal:8080'
-    REGISTRY = 'k3d-idea-registry:5001'
+    // The host Docker daemon pushes through the published localhost registry.
+    PUSH_REG = 'localhost:5001'
+    // k3d nodes resolve the same registry through this Docker network alias.
+    CLUSTER_REG = 'k3d-idea-registry:5001'
+    NS = 'idea-validator'
   }
   stages {
     stage('Checkout') {
       steps {
         checkout scm
-        script { env.TAG = sh(returnStdout: true, script: 'git rev-parse --short=7 HEAD').trim() }
+        script {
+          env.TAG = sh(returnStdout: true, script: 'git rev-parse --short=7 HEAD').trim()
+        }
       }
     }
     stage('Build') {
@@ -37,6 +51,7 @@ pipeline {
       steps {
         withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
           sh 'bash scripts/smoke_test.sh'
+          sh 'bash scripts/mark_release.sh "$TAG"'
         }
       }
     }
@@ -44,20 +59,24 @@ pipeline {
       when { triggeredBy 'TimerTrigger' }
       steps {
         withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
-          sh '''
-            [[ "$(kubectl config current-context)" == "k3d-idea-validator" ]] || {
-              echo 'Refusing nightly evaluation outside k3d-idea-validator' >&2
-              exit 1
-            }
-            kubectl delete job verdict-evaluation -n idea-validator --ignore-not-found
-            sed "s/:0000000$/:${TAG}/" k8s/base/evaluation-job.yaml | kubectl apply -f -
-            kubectl wait --for=condition=complete job/verdict-evaluation -n idea-validator --timeout=30m || {
-              kubectl logs job/verdict-evaluation -n idea-validator --all-containers=true || true
-              exit 1
-            }
-          '''
+          sh 'bash scripts/run_eval.sh'
         }
       }
+    }
+  }
+  post {
+    success {
+      sh 'rm -f "${WORKSPACE}/.release-state/previous-tag"'
+    }
+    failure {
+      script {
+        if (fileExists("${env.WORKSPACE}/.release-state/previous-tag")) {
+          withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
+            sh 'bash scripts/rollback.sh "$TAG" || true'
+          }
+        }
+      }
+      echo 'Pipeline failed; deployment rollback was attempted when a deployment had started.'
     }
   }
 }

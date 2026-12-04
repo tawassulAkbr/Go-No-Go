@@ -130,13 +130,37 @@ def abstain(d, reason):
     )
 
 
+def scoring_evidence(s, group):
+    """Keep a small, source-diverse prompt while preserving retrieval order."""
+    limit = max(1, min(8, int(os.getenv("SCORER_EVIDENCE_LIMIT", "4"))))
+    by_id = {row["evidence_id"]: row for row in s["results"]}
+    ranked = [
+        by_id[eid] for eid in s.get("group_ids", {}).get(group, []) if eid in by_id
+    ]
+    selected = []
+    seen_sources = set()
+    for row in ranked:
+        if row["source"] not in seen_sources:
+            selected.append(row)
+            seen_sources.add(row["source"])
+            if len(selected) == limit:
+                return selected
+    selected_ids = {row["evidence_id"] for row in selected}
+    for row in ranked:
+        if row["evidence_id"] not in selected_ids:
+            selected.append(row)
+            if len(selected) == limit:
+                break
+    return selected
+
+
 async def group_score(s, g):
     profile = s["profile"]
     payload = dict(
         group=g,
         run_id=s["run_id"],
         idea=s["idea"],
-        evidence=[e for e in s["results"] if e["evidence_id"] in s["group_ids"][g]],
+        evidence=scoring_evidence(s, g),
         rubric_version=os.getenv("RUBRIC_VERSION", "v1"),
         profile=profile if g == "feasibility" else {},
         effort=s.get("effort") if g == "feasibility" else None,
@@ -181,7 +205,7 @@ async def group_score(s, g):
                                     "attempt": attempt.retry_state.attempt_number - 1,
                                 },
                             ),
-                            timeout=75,
+                            timeout=600,
                         )
                     except (httpx.HTTPError, TimeoutError) as exc:
                         await event(
@@ -220,6 +244,38 @@ async def group_score(s, g):
 
 
 async def search(s):
+    # A reranker can rank every candidate even when the corpus has no match.
+    # Require two idea-specific terms before promoting a card into score evidence.
+    generic = {
+        "about",
+        "allows",
+        "build",
+        "create",
+        "helps",
+        "ideas",
+        "need",
+        "people",
+        "project",
+        "students",
+        "system",
+        "their",
+        "there",
+        "tools",
+        "university",
+        "users",
+        "with",
+        "would",
+    }
+    idea_terms = {
+        term
+        for term in re.findall(r"[a-z0-9]+", s["idea"].casefold())
+        if len(term) >= 4 and term not in generic
+    }
+
+    def relevant(row):
+        quote_terms = set(re.findall(r"[a-z0-9]+", row["quote"].casefold()))
+        return len(idea_terms & quote_terms) >= min(2, len(idea_terms))
+
     async def retrieve(query):
         return await service("kb", "POST", "/search", {"query": query[:500], "k": 8})
 
@@ -241,12 +297,13 @@ async def search(s):
             if isinstance(response, Exception)
             else response["evidence"]
         )
-        usable = [e for e in rows if not suspicious(e["quote"])]
-        if len(rows) > len(usable):
+        safe = [e for e in rows if not suspicious(e["quote"])]
+        usable = [e for e in safe if relevant(e)]
+        if len(rows) > len(safe):
             await event(
                 s,
                 "blocked_injection",
-                {"count": len(rows) - len(usable), "group": group},
+                {"count": len(rows) - len(safe), "group": group},
             )
         s["group_ids"][group] = [e["evidence_id"] for e in usable]
         all_rows.update({e["evidence_id"]: e for e in usable})
@@ -448,7 +505,10 @@ async def advance(s):
                             )
                             statuses = {c["id"]: c["status"] for c in checked["claims"]}
                             cached.update(
-                                {claim_key(c): statuses[c["id"]] for c in pending}
+                                {
+                                    claim_key(c): statuses.get(c["id"], "not_supported")
+                                    for c in pending
+                                }
                             )
                         supported = {
                             c["id"]
@@ -472,7 +532,17 @@ async def advance(s):
                     ]
                     if "competition" not in supported:
                         s["evaluation"].pop("duplicate_product", None)
-                await event(s, "skeptic", {"accepted_objections": [], "mode": "stub"})
+                await event(
+                    s,
+                    "critic_review",
+                    {
+                        "claims_checked": len(claims),
+                        "claims_supported": sum(
+                            not score["abstained"]
+                            for score in s["evaluation"]["scores"]
+                        ),
+                    },
+                )
                 move(s, S.STABILITY)
             elif p == S.STABILITY:
                 s["verdict"] = await service(
@@ -575,7 +645,9 @@ async def resume(rid: str, action: str, body: Resume):
         if row["user_id"] != body.user_id or row["mode"] != "validate":
             raise HTTPException(404, "Run unavailable")
         s = row["state_json"]
-        if action == "answer" and s["phase"] == S.WAIT_USER:
+        if action == "continue" and s["phase"] in ACTIVE:
+            pass
+        elif action == "answer" and s["phase"] == S.WAIT_USER:
             import re
 
             match = re.fullmatch(

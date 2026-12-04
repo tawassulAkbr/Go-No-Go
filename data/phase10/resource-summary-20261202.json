@@ -1,0 +1,131 @@
+{
+  "samples": 60,
+  "containers": {
+    "agentops": {
+      "observations": 60,
+      "cpu_m_median": 4.0,
+      "cpu_m_peak": 223.0,
+      "memory_mib_median": 48.5,
+      "memory_mib_peak": 66.0
+    },
+    "analyst": {
+      "observations": 60,
+      "cpu_m_median": 3.0,
+      "cpu_m_peak": 4.0,
+      "memory_mib_median": 79.0,
+      "memory_mib_peak": 79.0
+    },
+    "critic": {
+      "observations": 60,
+      "cpu_m_median": 4.0,
+      "cpu_m_peak": 5.0,
+      "memory_mib_median": 39.0,
+      "memory_mib_peak": 41.0
+    },
+    "gateway": {
+      "observations": 174,
+      "cpu_m_median": 18.5,
+      "cpu_m_peak": 214.0,
+      "memory_mib_median": 56.0,
+      "memory_mib_peak": 68.0
+    },
+    "ideation": {
+      "observations": 60,
+      "cpu_m_median": 4.0,
+      "cpu_m_peak": 5.0,
+      "memory_mib_median": 38.0,
+      "memory_mib_peak": 39.0
+    },
+    "kb": {
+      "observations": 60,
+      "cpu_m_median": 4.0,
+      "cpu_m_peak": 5.0,
+      "memory_mib_median": 117.0,
+      "memory_mib_peak": 118.0
+    },
+    "ollama": {
+      "observations": 60,
+      "cpu_m_median": 11.0,
+      "cpu_m_peak": 27.0,
+      "memory_mib_median": 26.0,
+      "memory_mib_peak": 36.0
+    },
+    "orchestrator": {
+      "observations": 60,
+      "cpu_m_median": 5.0,
+      "cpu_m_peak": 13.0,
+      "memory_mib_median": 45.0,
+      "memory_mib_peak": 46.0
+    },
+    "postgres": {
+      "observations": 60,
+      "cpu_m_median": 22.0,
+      "cpu_m_peak": 140.0,
+      "memory_mib_median": 32.0,
+      "memory_mib_peak": 36.0
+    },
+    "profile": {
+      "observations": 60,
+      "cpu_m_median": 12.0,
+      "cpu_m_peak": 144.0,
+      "memory_mib_median": 51.0,
+      "memory_mib_peak": 52.0
+    },
+    "qdrant": {
+      "observations": 60,
+      "cpu_m_median": 1.0,
+      "cpu_m_peak": 2.0,
+      "memory_mib_median": 70.0,
+      "memory_mib_peak": 71.0
+    },
+    "redis": {
+      "observations": 60,
+      "cpu_m_median": 13.0,
+      "cpu_m_peak": 36.0,
+      "memory_mib_median": 4.0,
+      "memory_mib_peak": 7.0
+    },
+    "scorer": {
+      "observations": 60,
+      "cpu_m_median": 6.0,
+      "cpu_m_peak": 14.0,
+      "memory_mib_median": 41.0,
+      "memory_mib_peak": 42.0
+    },
+    "scouts": {
+      "observations": 60,
+      "cpu_m_median": 5.0,
+      "cpu_m_peak": 23.0,
+      "memory_mib_median": 44.0,
+      "memory_mib_peak": 45.0
+    },
+    "tools": {
+      "observations": 60,
+      "cpu_m_median": 4.0,
+      "cpu_m_peak": 23.0,
+      "memory_mib_median": 43.0,
+      "memory_mib_peak": 44.0
+    },
+    "ui": {
+      "observations": 60,
+      "cpu_m_median": 1.0,
+      "cpu_m_peak": 1.0,
+      "memory_mib_median": 6.0,
+      "memory_mib_peak": 7.0
+    },
+    "validators": {
+      "observations": 60,
+      "cpu_m_median": 4.0,
+      "cpu_m_peak": 4.0,
+      "memory_mib_median": 37.0,
+      "memory_mib_peak": 38.0
+    },
+    "verdict": {
+      "observations": 60,
+      "cpu_m_median": 4.0,
+      "cpu_m_peak": 20.0,
+      "memory_mib_median": 39.0,
+      "memory_mib_peak": 39.0
+    }
+  }
+}

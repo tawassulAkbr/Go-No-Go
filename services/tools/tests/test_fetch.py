@@ -188,6 +188,79 @@ def test_ollama_is_first_and_falls_back_to_openai(gateway, monkeypatch):
     ]
 
 
+def test_hosted_only_fallback_skips_an_already_timed_out_ollama(gateway, monkeypatch):
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434/v1")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
+    monkeypatch.setenv("OPENAI_INPUT_USD_PER_MILLION", "1")
+    monkeypatch.setenv("OPENAI_OUTPUT_USD_PER_MILLION", "2")
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "ollama,openai,xai")
+    calls = []
+
+    def reply(request):
+        calls.append(request.url.host)
+        return httpx.Response(
+            200,
+            json={
+                "model": "cloud-test",
+                "choices": [{"message": {"content": "{}"}}],
+                "usage": {
+                    "total_tokens": 5,
+                    "prompt_tokens": 3,
+                    "completion_tokens": 2,
+                },
+            },
+        )
+
+    response = gateway(reply).post(
+        "/llm",
+        json={
+            "run_id": "already-timed-out-local",
+            "messages": [{"role": "user", "content": "test"}],
+            "hosted_only": True,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["provider"] == "openai"
+    assert calls == ["api.openai.com"]
+
+
+def test_kubernetes_scorer_service_is_an_allowed_local_model_host(monkeypatch):
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://scorer:11434/v1")
+    assert main._ollama_base() == "http://scorer:11434/v1"
+
+
+def test_local_model_request_uses_generation_timeout(gateway, monkeypatch):
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://scorer:11434/v1")
+    monkeypatch.setenv("OLLAMA_TIMEOUT_SECONDS", "120")
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "ollama")
+    read_timeouts = []
+
+    def reply(request):
+        read_timeouts.append(request.extensions["timeout"]["read"])
+        return httpx.Response(
+            200,
+            json={
+                "model": "local-test",
+                "choices": [{"message": {"content": "{}"}}],
+                "usage": {
+                    "total_tokens": 5,
+                    "prompt_tokens": 3,
+                    "completion_tokens": 2,
+                },
+            },
+        )
+
+    response = gateway(reply).post(
+        "/llm",
+        json={
+            "run_id": "local-timeout",
+            "messages": [{"role": "user", "content": "test"}],
+        },
+    )
+    assert response.status_code == 200
+    assert read_timeouts == [120.0]
+
+
 def test_missing_openai_key_uses_xai_when_configured(gateway, monkeypatch):
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
@@ -278,3 +351,70 @@ def test_llm_ready_requires_a_configured_provider(gateway, monkeypatch):
     monkeypatch.delenv("XAI_API_KEY", raising=False)
     c = gateway(lambda _: httpx.Response(500))
     assert c.get("/llm/ready").status_code == 503
+
+
+def test_llm_ready_rejects_a_configured_but_unavailable_hosted_model(
+    gateway, monkeypatch
+):
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
+    monkeypatch.setenv("OPENAI_INPUT_USD_PER_MILLION", "1")
+    monkeypatch.setenv("OPENAI_OUTPUT_USD_PER_MILLION", "1")
+    c = gateway(lambda _: httpx.Response(403))
+    assert c.get("/llm/ready").status_code == 503
+
+
+def test_llm_ready_accepts_an_accessible_hosted_model(gateway, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
+    monkeypatch.setenv("OPENAI_INPUT_USD_PER_MILLION", "1")
+    monkeypatch.setenv("OPENAI_OUTPUT_USD_PER_MILLION", "1")
+    calls = []
+
+    def reply(request):
+        calls.append(str(request.url))
+        assert request.headers["Authorization"] == "Bearer openai-test"
+        return httpx.Response(200, json={"id": "gpt-4o-mini"})
+
+    c = gateway(reply)
+    assert c.get("/llm/ready").json() == {
+        "status": "ready",
+        "service": "llm",
+        "provider": "openai",
+    }
+    assert calls == ["https://api.openai.com/v1/models/gpt-4o-mini"]
+
+
+def test_llm_ready_reuses_a_recent_successful_probe(gateway, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
+    monkeypatch.setenv("OPENAI_INPUT_USD_PER_MILLION", "1")
+    monkeypatch.setenv("OPENAI_OUTPUT_USD_PER_MILLION", "1")
+    calls = []
+
+    def reply(request):
+        calls.append(request.url.path)
+        return httpx.Response(200, json={"id": "gpt-4o-mini"})
+
+    c = gateway(reply)
+    assert c.get("/llm/ready").status_code == 200
+    assert c.get("/llm/ready").status_code == 200
+    assert calls == ["/v1/models/gpt-4o-mini"]
+
+
+def test_llm_ready_does_not_reuse_a_different_keys_probe(gateway, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "first-key")
+    monkeypatch.setenv("OPENAI_INPUT_USD_PER_MILLION", "1")
+    monkeypatch.setenv("OPENAI_OUTPUT_USD_PER_MILLION", "1")
+    calls = []
+
+    def reply(request):
+        calls.append(request.headers["Authorization"])
+        return httpx.Response(200 if calls[-1] == "Bearer first-key" else 403)
+
+    c = gateway(reply)
+    assert c.get("/llm/ready").status_code == 200
+    monkeypatch.setenv("OPENAI_API_KEY", "second-key")
+    assert c.get("/llm/ready").status_code == 503
+    assert calls == ["Bearer first-key", "Bearer second-key"]

@@ -22,6 +22,7 @@ The target deployment uses Kubernetes, GitHub Actions and Jenkins. Shared contra
 | [Rules](docs/rule.md) | Rules, requirements and limits (tags: **[B]** brief, **[G]** guide, **[T]** our convention). §19 holds our decisions A1–A10 |
 | [Completion checklist](docs/project_completion.md) | Master plan: acceptance checklist U1–U10, module checklist M1–M14, submission checklist, timeline |
 | [Phase plans P00–P13](docs/Phases/) | What each member builds, in order, with Windows setup |
+| [Phase 10 Jenkins lab](jenkins/README.md) and [Phase 10 evidence ledger](docs/evidence/phase10/README.md) | Jenkins setup, delivery checks, hardening demos, and runtime evidence status |
 | [Service interfaces](docs/api.md) | Gateway and internal endpoints used by the modules |
 | [Commands and ports](docs/Phases/Appendix_commands_and_ports.md) | Command cheat-sheet and port map |
 | `docs/decisions/` | Design decision records (at least 3) |
@@ -227,6 +228,8 @@ kubectl create secret generic api-keys -n idea-validator `
 ```
 
 M5 tries local Ollama first, then OpenAI, then xAI by default; set `LLM_PROVIDER_ORDER` to change that order. For Compose, pull the selected model after starting the Ollama service with `docker compose --profile app exec ollama ollama pull qwen2.5:1.5b-instruct`. Hosted fallback needs provider-specific prices in `llm-pricing`: `OPENAI_INPUT_USD_PER_MILLION`, `OPENAI_OUTPUT_USD_PER_MILLION`, `XAI_INPUT_USD_PER_MILLION`, and `XAI_OUTPUT_USD_PER_MILLION`. No provider key is required for Ollama. Never commit a populated `.env` or a Kubernetes Secret.
+
+On the local k3d cluster, `scripts\create_local_llm_secrets.ps1` reads the configured keys and prices from the ignored `.env`, sends them to Kubernetes over stdin, and prints only Secret names. Run it after creating the namespace, then `docker exec k3d-idea-validator-server-0 kubectl rollout restart deployment/tools -n idea-validator` to load the new environment. If no hosted credentials are configured, the scorer still abstains when local model generation fails.
 
 Also create the database password and JWT secret the same way (names are listed in `.env.example`).
 

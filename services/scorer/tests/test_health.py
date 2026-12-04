@@ -26,16 +26,22 @@ async def test_missing_ollama_model_requires_a_working_hosted_provider(monkeypat
     monkeypatch.setenv("TOOLS_URL", "http://tools.test:8000")
     monkeypatch.setenv("LLM_MODE", "hosted")
     calls = []
+    timeouts = []
 
     def reply(request):
         calls.append(request.url.path)
         return httpx.Response(404 if request.url.path == "/api/show" else 503)
 
     original = httpx.AsyncClient
+
+    def mocked_client(**kwargs):
+        timeouts.append(kwargs["timeout"])
+        return original(transport=httpx.MockTransport(reply), **kwargs)
+
     monkeypatch.setattr(
         main.httpx,
         "AsyncClient",
-        lambda **kwargs: original(transport=httpx.MockTransport(reply), **kwargs),
+        mocked_client,
     )
     async with original(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -43,3 +49,4 @@ async def test_missing_ollama_model_requires_a_working_hosted_provider(monkeypat
         response = await client.get("/ready")
     assert response.status_code == 503
     assert calls == ["/api/show", "/llm/ready"]
+    assert timeouts[-1] >= 10

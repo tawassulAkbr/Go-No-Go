@@ -5,6 +5,7 @@ import os
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 
 import redis
 from fastapi import FastAPI, HTTPException
@@ -56,6 +57,22 @@ class SearchResponse(StrictModel):
     cache_hit: bool
 
 
+class EvidenceResolveRequest(StrictModel):
+    evidence_ids: list[str] = Field(min_length=1, max_length=300)
+
+
+class ResolvedEvidence(StrictModel):
+    evidence_id: str
+    card_id: str
+    quote: str
+    source: str
+    url: str
+
+
+class EvidenceResolveResponse(StrictModel):
+    evidence: list[ResolvedEvidence]
+
+
 class StatsResponse(StrictModel):
     cards: int = Field(ge=0)
     sources: dict[str, int]
@@ -73,16 +90,18 @@ class CrossEncoder:
 
     def __init__(self):
         self._model = None
+        self._lock = Lock()
 
     def score(self, pairs: list[tuple[str, str]]) -> list[float]:
-        if self._model is None:
-            from fastembed.rerank.cross_encoder import TextCrossEncoder
+        with self._lock:
+            if self._model is None:
+                from fastembed.rerank.cross_encoder import TextCrossEncoder
 
-            self._model = TextCrossEncoder(
-                "Xenova/ms-marco-MiniLM-L-6-v2",
-                cache_dir=os.getenv("FASTEMBED_CACHE_PATH"),
-            )
-        return list(self._model.rerank(pairs[0][0], [text for _, text in pairs]))
+                self._model = TextCrossEncoder(
+                    "Xenova/ms-marco-MiniLM-L-6-v2",
+                    cache_dir=os.getenv("FASTEMBED_CACHE_PATH"),
+                )
+            return list(self._model.rerank(pairs[0][0], [text for _, text in pairs]))
 
 
 @lru_cache(maxsize=1)
@@ -139,6 +158,27 @@ def stats():
 def refresh():
     retrieval.cache_clear()
     return {"cards": len(retrieval().cards), "kb_version": retrieval().version}
+
+
+@app.post("/evidence/resolve", response_model=EvidenceResolveResponse)
+def resolve_evidence(request: EvidenceResolveRequest):
+    index = retrieval()
+    evidence = []
+    for evidence_id in dict.fromkeys(request.evidence_ids):
+        match = index.by_id.get(evidence_id)
+        if match is None:
+            continue
+        card, quote = match
+        evidence.append(
+            ResolvedEvidence(
+                evidence_id=evidence_id,
+                card_id=card.id,
+                quote=quote,
+                source=card.source,
+                url=str(card.url),
+            )
+        )
+    return EvidenceResolveResponse(evidence=evidence)
 
 
 @app.post("/search", response_model=SearchResponse)

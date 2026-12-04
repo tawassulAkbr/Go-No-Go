@@ -219,7 +219,7 @@ export default function App() {
     if (ideas.some(idea => idea.id === card.id)) { notify('This example is already in your workspace.'); return }
     setLoading(true)
     try {
-      await apiRequest('/ideas', { method: 'POST', body: { name: card.name, description: card.summary || card.problem, audience: card.customer, source: card.source, evidence: [card] } })
+      await apiRequest('/ideas', { method: 'POST', body: { name: card.name, description: (card.summary || card.problem).slice(0, 4000), audience: card.customer, source: card.source, evidence: [card] } })
       const history = await apiRequest<JsonRecord[]>('/ideas'); setIdeas(history.map(toIdea)); notify('Market example saved to your workspace.')
     } catch (error) { handleError(error) }
     finally { setLoading(false) }

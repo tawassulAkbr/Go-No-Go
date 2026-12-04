@@ -24,7 +24,7 @@ _pending: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=2048)
 _worker_lock = threading.Lock()
 _worker: threading.Thread | None = None
 _REDACT = re.compile(
-    r"password|secret|token|authorization|api.?key|credential|email|user_id",
+    r"password|secret|token(?:$|[_-])|authorization|api.?key|credential|email|user_id",
     re.I,
 )
 _EMAIL = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
@@ -113,7 +113,7 @@ def record_trace(record: dict[str, Any]) -> None:
     safe.setdefault("model", None)
     safe.setdefault("error", None)
     print(json.dumps(safe, sort_keys=True, separators=(",", ":")))
-    if os.getenv("AGENTICOPS_TRACE_URL", os.getenv("TRACE_URL", "")):
+    if os.getenv("AGENTOPS_TRACE_URL", os.getenv("TRACE_URL", "")):
         _start_worker()
         try:
             _pending.put_nowait(safe)
