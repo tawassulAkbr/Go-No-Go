@@ -56,3 +56,22 @@ def test_drift_report_is_durable_and_latest(tmp_path):
 
     assert store.latest_drift() == report
     assert json.loads((tmp_path / "drift" / "2026-11-30.json").read_text()) == report
+
+
+def test_same_day_drift_reports_keep_previous_run(tmp_path):
+    store = TraceStore(tmp_path)
+    first = {"date": "2026-11-30", "run_id": "ingest-1", "niches": {"education": 2}}
+    second = {"date": "2026-11-30", "run_id": "ingest-2", "niches": {"education": 4}}
+    store.write_drift(first)
+    assert store.previous_drift("2026-11-30") == first
+    store.write_drift(second)
+    assert store.previous_drift("2026-11-30") == second
+    assert store.latest_drift() == second
+    assert (
+        json.loads((tmp_path / "drift" / "2026-11-30-ingest-1.json").read_text())
+        == first
+    )
+    assert (
+        json.loads((tmp_path / "drift" / "2026-11-30-ingest-2.json").read_text())
+        == second
+    )

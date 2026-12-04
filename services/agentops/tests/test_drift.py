@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 
 from services.agentops.src import main as agentops
@@ -18,6 +20,12 @@ def test_prometheus_parser_keeps_metric_labels_and_values():
 async def test_ingestion_drift_compares_freshness_niches_and_verdicts(
     tmp_path, monkeypatch
 ):
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 30, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr(agentops, "datetime", FrozenDateTime)
     store = TraceStore(tmp_path)
     monkeypatch.setattr(agentops, "store", store)
     store.write_drift(

@@ -38,6 +38,8 @@ def fixture(tmp_path, monkeypatch, *, include_second=True):
         "relevant_yes_no_unclear",
         "link_works_yes_no_unclear",
         "reviewer",
+        "human_query",
+        "query_author",
     ]
     with answers.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
@@ -49,6 +51,8 @@ def fixture(tmp_path, monkeypatch, *, include_second=True):
                 "relevant_yes_no_unclear": "Yes",
                 "link_works_yes_no_unclear": "Yes",
                 "reviewer": "Tawassul",
+                "human_query": "hosting maps with open source software",
+                "query_author": "Tawassul",
             }
         )
         if include_second:
@@ -59,6 +63,8 @@ def fixture(tmp_path, monkeypatch, *, include_second=True):
                     "relevant_yes_no_unclear": "No",
                     "link_works_yes_no_unclear": "Yes",
                     "reviewer": "Ayesha",
+                    "human_query": "hosting maps with open source software",
+                    "query_author": "Tawassul",
                 }
             )
     monkeypatch.setattr(import_review, "QUERIES", queries)
@@ -72,10 +78,12 @@ def test_csv_import_requires_human_link_and_relevance_for_every_candidate(
     result = import_review.import_rows(answers, candidates_path=candidates)
     assert result == [
         {
-            "query": "map hosting",
+            "query": "hosting maps with open source software",
+            "draft_query": "map hosting",
             "relevant_card_ids": ["card_a"],
             "review_status": "verified",
             "reviewers": ["Ayesha", "Tawassul"],
+            "query_author": "Tawassul",
         }
     ]
 
@@ -103,3 +111,26 @@ def test_unknown_candidate_cannot_become_verified(tmp_path, monkeypatch):
         )
     with pytest.raises(ValueError, match="Unknown candidate"):
         import_review.import_rows(answers, candidates_path=candidates)
+
+
+def test_original_ai_query_cannot_be_imported_as_human_written(tmp_path, monkeypatch):
+    answers, candidates = fixture(tmp_path, monkeypatch)
+    rows = list(csv.DictReader(answers.open(encoding="utf-8")))
+    for row in rows:
+        row["human_query"] = "map hosting"
+    with answers.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+    with pytest.raises(ValueError, match="human query rewrite"):
+        import_review.import_rows(answers, candidates_path=candidates)
+
+
+def test_status_reports_unfinished_fields_without_importing(tmp_path, monkeypatch):
+    answers, _ = fixture(tmp_path, monkeypatch)
+    status = import_review.review_status(answers)
+    assert status["queries"] == 1
+    assert status["candidate_rows"] == 2
+    assert all(
+        value == 0 for key, value in status.items() if key.startswith("missing_")
+    )

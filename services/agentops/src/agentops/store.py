@@ -66,6 +66,20 @@ class TraceStore:
                 body TEXT NOT NULL,
                 created_at TEXT NOT NULL
             )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS drift_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                report_date TEXT NOT NULL,
+                run_id TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )""")
+            # Carry forward the last daily report from installations created
+            # before per-ingestion history was introduced.
+            db.execute("""INSERT INTO drift_runs(report_date,run_id,body,created_at)
+                SELECT report_date,run_id,body,created_at FROM drift_reports old
+                WHERE NOT EXISTS (SELECT 1 FROM drift_runs history
+                    WHERE history.report_date=old.report_date AND history.run_id=old.run_id)
+            """)
 
     @staticmethod
     def safe_run_id(run_id: str) -> str:
@@ -142,33 +156,41 @@ class TraceStore:
 
     def write_drift(self, report: dict[str, Any]) -> dict[str, Any]:
         report_date = report["date"]
+        run_id = self.safe_run_id(report["run_id"])
         body = json.dumps(report, sort_keys=True, separators=(",", ":"))
         now = datetime.now(timezone.utc).isoformat()
         with self.lock, self.connect() as db:
             db.execute(
+                "INSERT INTO drift_runs(report_date,run_id,body,created_at) VALUES(?,?,?,?)",
+                (report_date, run_id, body, now),
+            )
+            db.execute(
                 "INSERT INTO drift_reports(report_date,run_id,body,created_at) VALUES(?,?,?,?) "
                 "ON CONFLICT(report_date) DO UPDATE SET run_id=excluded.run_id,body=excluded.body,created_at=excluded.created_at",
-                (report_date, report["run_id"], body, now),
+                (report_date, run_id, body, now),
             )
-            path = self.drift_dir / f"{report_date}.json"
-            temporary = path.with_suffix(".json.tmp")
-            temporary.write_text(
-                json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-            )
-            temporary.replace(path)
+            for path in (
+                self.drift_dir / f"{report_date}-{run_id}.json",
+                self.drift_dir / f"{report_date}.json",
+            ):
+                temporary = path.with_suffix(".json.tmp")
+                temporary.write_text(
+                    json.dumps(report, indent=2, sort_keys=True) + "\n",
+                    encoding="utf-8",
+                )
+                temporary.replace(path)
         return report
 
     def latest_drift(self) -> dict[str, Any] | None:
         with self.connect() as db:
             row = db.execute(
-                "SELECT body FROM drift_reports ORDER BY report_date DESC LIMIT 1"
+                "SELECT body FROM drift_runs ORDER BY id DESC LIMIT 1"
             ).fetchone()
         return json.loads(row["body"]) if row else None
 
     def previous_drift(self, report_date: str) -> dict[str, Any] | None:
         with self.connect() as db:
             row = db.execute(
-                "SELECT body FROM drift_reports WHERE report_date<? ORDER BY report_date DESC LIMIT 1",
-                (report_date,),
+                "SELECT body FROM drift_runs ORDER BY id DESC LIMIT 1"
             ).fetchone()
         return json.loads(row["body"]) if row else None

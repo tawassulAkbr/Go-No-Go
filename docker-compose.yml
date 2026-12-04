@@ -20,12 +20,14 @@ services:
     ports: ["127.0.0.1:8101:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
   profile:
     profiles: ["app"]
     build: { context: ., dockerfile: services/profile/Dockerfile }
     ports: ["127.0.0.1:8102:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
     command: ["sh","-c","alembic upgrade head && exec uvicorn src.main:app --host 0.0.0.0 --port 8000"]
     restart: on-failure
@@ -35,12 +37,14 @@ services:
     ports: ["127.0.0.1:8103:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
   scouts:
     profiles: ["app"]
     build: { context: ., dockerfile: services/scouts/Dockerfile }
     ports: ["127.0.0.1:8104:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
   tools:
     profiles: ["app"]
@@ -48,6 +52,7 @@ services:
     ports: ["127.0.0.1:8105:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
       LLM_API_KEY: ${LLM_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       XAI_API_KEY: ${XAI_API_KEY:-}
@@ -69,6 +74,7 @@ services:
     ports: ["127.0.0.1:8106:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       QDRANT_URL: http://qdrant:6333
   analyst:
@@ -77,6 +83,7 @@ services:
     ports: ["127.0.0.1:8107:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
   ideation:
     profiles: ["app"]
@@ -84,6 +91,7 @@ services:
     ports: ["127.0.0.1:8108:8000"]
     environment:
       TOOLS_URL: http://tools:8000
+      TRACE_URL: http://agentops:8000/trace
       CRITIC_URL: http://critic:8000
       KB_URL: http://kb:8000
   agentops:
@@ -92,12 +100,16 @@ services:
     ports: ["127.0.0.1:8113:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      AGENTOPS_DATA_DIR: /data/agentops
+    volumes:
+      - agentops_data:/data
   validators:
     profiles: ["app"]
     build: { context: ., dockerfile: services/validators/Dockerfile }
     ports: ["127.0.0.1:8109:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
       SCORER_URL: http://scorer:8000
   ollama:
     profiles: ["app"]
@@ -111,6 +123,7 @@ services:
     ports: ["127.0.0.1:8110:8000"]
     environment:
       OLLAMA_URL: http://ollama:11434
+      TRACE_URL: http://agentops:8000/trace
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b-instruct}
       TOOLS_URL: http://tools:8000
     depends_on: [ollama, tools]
@@ -120,18 +133,21 @@ services:
     ports: ["127.0.0.1:8111:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
   critic:
     profiles: ["app"]
     build: { context: ., dockerfile: services/critic/Dockerfile }
     ports: ["127.0.0.1:8112:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
   ui:
     profiles: ["app"]
     build: { context: ., dockerfile: services/ui/Dockerfile }
     ports: ["127.0.0.1:5173:8080"]
     depends_on: [gateway]
 volumes:
+  agentops_data: {}
   pgdata: {}
   qdrant: {}
   ollama_models: {}

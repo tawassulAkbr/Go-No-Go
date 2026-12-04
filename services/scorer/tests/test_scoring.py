@@ -1,3 +1,5 @@
+import asyncio
+import json
 from pathlib import Path
 
 import httpx
@@ -25,12 +27,45 @@ def request(group="demand"):
     )
 
 
+def test_local_prompt_bounds_long_evidence_without_losing_citation(monkeypatch):
+    monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
+    task = request()
+    task.evidence = [
+        {
+            "evidence_id": "card_a#c0",
+            "card_id": "card_a",
+            "source": "github",
+            "url": "https://example.org/full-record",
+            "quote": "Users need offline notes. " + "More detail. " * 160,
+        }
+    ]
+
+    user = json.loads(main._messages(task)[1]["content"])
+    excerpt = user["evidence"][0]
+    assert excerpt["evidence_id"] == "card_a#c0"
+    assert excerpt["card_id"] == "card_a"
+    assert excerpt["source"] == "github"
+    assert excerpt["quote"].startswith("Users need offline notes.")
+    assert len(excerpt["quote"]) <= 500
+    assert "url" not in excerpt
+    assert len(task.evidence[0]["quote"]) > len(excerpt["quote"])
+
+
+def test_local_prompt_requires_critic_verifiable_reasons(monkeypatch):
+    monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
+
+    system = main._messages(request())[0]["content"]
+
+    assert "exact, self-contained sentence" in system
+    assert "Critic verifies this sentence independently" in system
+
+
 @pytest.mark.asyncio
 async def test_valid_local_result_is_schema_and_citation_checked(monkeypatch):
     monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
 
     async def completion(_, _schema):
-        return '{"demand_pain":{"score":3,"confidence":0.7,"evidence_ids":["card_a#c0"],"reason":"The source reports repeated delays."}}'
+        return '{"demand_pain":{"score":3,"confidence":0.7,"evidence_ids":["card_a#c0"],"reason":"Users report repeated delays."}}'
 
     monkeypatch.setattr(main, "_local_completion", completion)
     result = await main.score_group(request())
@@ -94,22 +129,33 @@ def test_competition_duplicate_requires_a_known_card():
         )
 
 
+def test_inferred_reason_is_rejected_even_with_a_real_citation():
+    with pytest.raises(ValueError, match="exact cited evidence excerpt"):
+        main._validate_content(
+            '{"demand_pain":{"score":3,"confidence":0.7,"evidence_ids":["card_a#c0"],"reason":"The delays make the project commercially viable."}}',
+            "demand",
+            EVIDENCE,
+        )
+
+
 @pytest.mark.asyncio
 async def test_local_completion_calls_ollama_native_chat(monkeypatch):
     monkeypatch.setenv("OLLAMA_URL", "http://ollama.test:11434")
     monkeypatch.setenv("OLLAMA_MODEL", "local-test:latest")
     requests = []
+    timeouts = []
 
     def reply(request):
         requests.append(request)
         return httpx.Response(200, json={"message": {"content": "{}"}})
 
     original = httpx.AsyncClient
-    monkeypatch.setattr(
-        main.httpx,
-        "AsyncClient",
-        lambda **kwargs: original(transport=httpx.MockTransport(reply), **kwargs),
-    )
+
+    def client(**kwargs):
+        timeouts.append(kwargs["timeout"])
+        return original(transport=httpx.MockTransport(reply), **kwargs)
+
+    monkeypatch.setattr(main.httpx, "AsyncClient", client)
     content = await main._local_completion(
         [{"role": "user", "content": "test"}], {"type": "object"}
     )
@@ -118,3 +164,71 @@ async def test_local_completion_calls_ollama_native_chat(monkeypatch):
     assert requests[0].read().decode().find('"local-test:latest"') >= 0
     assert requests[0].read().decode().find('"stream":false') >= 0
     assert requests[0].read().decode().find('"format":{"type":"object"}') >= 0
+    assert timeouts == [120.0]
+
+
+@pytest.mark.asyncio
+async def test_local_model_calls_are_serialized(monkeypatch):
+    monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
+    active = 0
+    peak = 0
+
+    async def completion(_, _schema):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        await asyncio.sleep(0.01)
+        active -= 1
+        return '{"demand_pain":{"score":3,"confidence":0.7,"evidence_ids":["card_a#c0"],"reason":"Users report repeated delays."}}'
+
+    monkeypatch.setattr(main, "_local_completion", completion)
+    await asyncio.gather(main.score_group(request()), main.score_group(request()))
+    assert peak == 1
+
+
+@pytest.mark.asyncio
+async def test_local_timeout_falls_back_without_repeating_slow_call(monkeypatch):
+    monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
+    attempts = 0
+
+    async def completion(_, _schema):
+        nonlocal attempts
+        attempts += 1
+        raise httpx.ReadTimeout("local model was too slow")
+
+    class Hosted:
+        model = "hosted-test"
+        metrics = {"cost": 0.01, "latency_ms": 12}
+
+    async def hosted(*_):
+        return (
+            main.SCHEMAS["demand"].model_validate_json(
+                '{"demand_pain":{"score":2,"confidence":0.5,"evidence_ids":["card_a#c0"],"reason":"Users report repeated delays."}}'
+            ),
+            Hosted(),
+        )
+
+    monkeypatch.setattr(main, "_local_completion", completion)
+    monkeypatch.setattr(main, "_hosted_fallback", hosted)
+    result = await main.score_group(request())
+    assert attempts == 1
+    assert result["usage"]["fallback"] is True
+
+
+@pytest.mark.asyncio
+async def test_scorer_hosted_fallback_asks_m5_to_skip_local_model(monkeypatch):
+    calls = []
+
+    class HostedClient:
+        def __init__(self, run_id):
+            self.run_id = run_id
+
+        async def chat(self, messages, schema, *, hosted_only=False):
+            calls.append(hosted_only)
+            return schema.model_validate_json(
+                '{"demand_pain":{"score":2,"confidence":0.5,"evidence_ids":["card_a#c0"],"reason":"Users report repeated delays."}}'
+            )
+
+    monkeypatch.setattr(main, "LLMClient", HostedClient)
+    await main._hosted_fallback([], "demand", EVIDENCE, "test")
+    assert calls == [True]

@@ -46,11 +46,13 @@ class LLMClient:
         }
         self.model = "unknown"
 
-    async def chat(self, messages, schema=None):
+    async def chat(self, messages, schema=None, *, hosted_only=False):
         start = time.monotonic()
         error = None
         response_record = None
         payload = {"run_id": self.run_id, "messages": messages, "max_tokens": 1400}
+        if hosted_only:
+            payload["hosted_only"] = True
         if schema:
             payload["output_schema"] = schema.model_json_schema()
         try:
@@ -60,7 +62,9 @@ class LLMClient:
                 result = json.loads((folder / (key + ".json")).read_text())
                 self.metrics["cache_hit"] = True
             else:
-                async with httpx.AsyncClient(timeout=35) as client:
+                async with httpx.AsyncClient(
+                    timeout=float(os.getenv("LLM_CLIENT_TIMEOUT_SECONDS", "180"))
+                ) as client:
                     response = await client.post(
                         os.getenv("TOOLS_URL", "http://tools:8000") + "/llm",
                         json=payload,
@@ -121,7 +125,13 @@ async def service(name, method, path, body=None):
     url = os.getenv(name.upper() + "_URL", f"http://{name}:8000") + path
     run_id = body.get("run_id") if isinstance(body, dict) else None
     start = time.monotonic()
-    async with httpx.AsyncClient(timeout=90) as client:
+    timeout = (
+        600
+        if (name in {"validators", "scorer"} and path == "/score")
+        or (name == "critic" and path == "/check")
+        else 90
+    )
+    async with httpx.AsyncClient(timeout=timeout) as client:
         try:
             result = await client.request(
                 method,

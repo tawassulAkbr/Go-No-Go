@@ -183,6 +183,8 @@ spec:
         - configMapRef: { name: platform-config }
         - configMapRef: { name: rubric-versions }
         ports: [{ containerPort: 8000 }]
+        volumeMounts:
+        - { name: budgets, mountPath: /app/config/budgets.yaml, subPath: budgets.yaml, readOnly: true }
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
           initialDelaySeconds: 2
@@ -197,8 +199,6 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
-        volumeMounts:
-        - { name: budgets, mountPath: /app/config/budgets.yaml, subPath: budgets.yaml, readOnly: true }
       volumes:
       - name: budgets
         configMap: { name: budgets, items: [{ key: budgets.yaml, path: budgets.yaml }] }
@@ -282,13 +282,15 @@ spec:
         image: k3d-idea-registry:5001/tools:0000000
         imagePullPolicy: Always
         env:
-        - { name: OLLAMA_BASE_URL, value: http://host.k3d.internal:11434/v1 }
+        - { name: OLLAMA_BASE_URL, value: http://scorer:11434/v1 }
         - { name: OLLAMA_MODEL, value: qwen2.5:1.5b-instruct }
         envFrom:
         - configMapRef: { name: platform-config }
         - secretRef: { name: api-keys, optional: true }
         - secretRef: { name: llm-pricing, optional: true }
         ports: [{ containerPort: 8000 }]
+        volumeMounts:
+        - { name: budgets, mountPath: /app/config/budgets.yaml, subPath: budgets.yaml, readOnly: true }
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
           initialDelaySeconds: 2
@@ -303,8 +305,6 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
-        volumeMounts:
-        - { name: budgets, mountPath: /app/config/budgets.yaml, subPath: budgets.yaml, readOnly: true }
       volumes:
       - name: budgets
         configMap: { name: budgets, items: [{ key: budgets.yaml, path: budgets.yaml }] }
@@ -354,7 +354,7 @@ spec:
           periodSeconds: 10
         resources:
           requests: { cpu: 100m, memory: 256Mi }
-          limits: { cpu: 1000m, memory: 1Gi }
+          limits: { cpu: 1000m, memory: 2Gi }
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
@@ -540,6 +540,7 @@ spec:
           httpGet: { path: /ready, port: 8000 }
           initialDelaySeconds: 2
           periodSeconds: 5
+          timeoutSeconds: 12
         livenessProbe:
           httpGet: { path: /health, port: 8000 }
           initialDelaySeconds: 5
@@ -558,6 +559,19 @@ spec:
         - { name: OLLAMA_MODELS, value: /models/ollama }
         - { name: HOME, value: /models }
         ports: [{ containerPort: 11434 }]
+        startupProbe:
+          httpGet: { path: /api/version, port: 11434 }
+          periodSeconds: 5
+          failureThreshold: 30
+        readinessProbe:
+          httpGet: { path: /api/tags, port: 11434 }
+          periodSeconds: 10
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet: { path: /api/version, port: 11434 }
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
         volumeMounts:
         - { name: scorer-model, mountPath: /models }
         resources:
@@ -580,7 +594,9 @@ metadata:
   namespace: idea-validator
 spec:
   selector: { app: scorer }
-  ports: [{ port: 8000, targetPort: 8000 }]
+  ports:
+  - { name: http, port: 8000, targetPort: 8000 }
+  - { name: ollama, port: 11434, targetPort: 11434 }
 ---
 apiVersion: apps/v1
 kind: Deployment
