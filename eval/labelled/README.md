@@ -1,5 +1,10 @@
 # Phase 12 human verdict labels
 
+Review assignment: **M1 = Tawassul** and **M2 = Ayesha**. These names identify
+who will confirm each independent sheet; they do not indicate that any verdict
+has been reviewed or signed. The sheets remain pending until candidate
+evaluations are recorded and each member enters their own decisions.
+
 This directory holds the team's independently reviewed verdict set. No case in
 the checked-in Phase 11 fixture counts as a human label. The current `ids.txt`
 is deliberately empty until both members select the evaluation ideas.
