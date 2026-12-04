@@ -67,5 +67,11 @@ def test_same_day_drift_reports_keep_previous_run(tmp_path):
     store.write_drift(second)
     assert store.previous_drift("2026-11-30") == second
     assert store.latest_drift() == second
-    assert json.loads((tmp_path / "drift" / "2026-11-30-ingest-1.json").read_text()) == first
-    assert json.loads((tmp_path / "drift" / "2026-11-30-ingest-2.json").read_text()) == second
+    assert (
+        json.loads((tmp_path / "drift" / "2026-11-30-ingest-1.json").read_text())
+        == first
+    )
+    assert (
+        json.loads((tmp_path / "drift" / "2026-11-30-ingest-2.json").read_text())
+        == second
+    )

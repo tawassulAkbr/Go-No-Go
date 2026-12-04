@@ -198,17 +198,27 @@ def test_hosted_only_fallback_skips_an_already_timed_out_ollama(gateway, monkeyp
 
     def reply(request):
         calls.append(request.url.host)
-        return httpx.Response(200, json={
-            "model": "cloud-test",
-            "choices": [{"message": {"content": "{}"}}],
-            "usage": {"total_tokens": 5, "prompt_tokens": 3, "completion_tokens": 2},
-        })
+        return httpx.Response(
+            200,
+            json={
+                "model": "cloud-test",
+                "choices": [{"message": {"content": "{}"}}],
+                "usage": {
+                    "total_tokens": 5,
+                    "prompt_tokens": 3,
+                    "completion_tokens": 2,
+                },
+            },
+        )
 
-    response = gateway(reply).post("/llm", json={
-        "run_id": "already-timed-out-local",
-        "messages": [{"role": "user", "content": "test"}],
-        "hosted_only": True,
-    })
+    response = gateway(reply).post(
+        "/llm",
+        json={
+            "run_id": "already-timed-out-local",
+            "messages": [{"role": "user", "content": "test"}],
+            "hosted_only": True,
+        },
+    )
     assert response.status_code == 200
     assert response.json()["provider"] == "openai"
     assert calls == ["api.openai.com"]
@@ -227,14 +237,26 @@ def test_local_model_request_uses_generation_timeout(gateway, monkeypatch):
 
     def reply(request):
         read_timeouts.append(request.extensions["timeout"]["read"])
-        return httpx.Response(200, json={
-            "model": "local-test", "choices": [{"message": {"content": "{}"}}],
-            "usage": {"total_tokens": 5, "prompt_tokens": 3, "completion_tokens": 2},
-        })
+        return httpx.Response(
+            200,
+            json={
+                "model": "local-test",
+                "choices": [{"message": {"content": "{}"}}],
+                "usage": {
+                    "total_tokens": 5,
+                    "prompt_tokens": 3,
+                    "completion_tokens": 2,
+                },
+            },
+        )
 
-    response = gateway(reply).post("/llm", json={
-        "run_id": "local-timeout", "messages": [{"role": "user", "content": "test"}],
-    })
+    response = gateway(reply).post(
+        "/llm",
+        json={
+            "run_id": "local-timeout",
+            "messages": [{"role": "user", "content": "test"}],
+        },
+    )
     assert response.status_code == 200
     assert read_timeouts == [120.0]
 
@@ -331,7 +353,9 @@ def test_llm_ready_requires_a_configured_provider(gateway, monkeypatch):
     assert c.get("/llm/ready").status_code == 503
 
 
-def test_llm_ready_rejects_a_configured_but_unavailable_hosted_model(gateway, monkeypatch):
+def test_llm_ready_rejects_a_configured_but_unavailable_hosted_model(
+    gateway, monkeypatch
+):
     monkeypatch.setenv("LLM_PROVIDER_ORDER", "openai")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
     monkeypatch.setenv("OPENAI_INPUT_USD_PER_MILLION", "1")
@@ -354,7 +378,9 @@ def test_llm_ready_accepts_an_accessible_hosted_model(gateway, monkeypatch):
 
     c = gateway(reply)
     assert c.get("/llm/ready").json() == {
-        "status": "ready", "service": "llm", "provider": "openai"
+        "status": "ready",
+        "service": "llm",
+        "provider": "openai",
     }
     assert calls == ["https://api.openai.com/v1/models/gpt-4o-mini"]
 

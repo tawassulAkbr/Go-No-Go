@@ -171,11 +171,20 @@ async def test_duplicate_objection_requires_a_kb_product_match(monkeypatch):
                 return CandidateBatch(candidates=sample().candidates)
             if schema is GapFindingBatch:
                 return GapFindingBatch(findings=[])
-            return ObjectionBatch.model_validate({"objections": [{
-                "idea_id": "idea-1", "claim": "A product already serves these users.",
-                "kind": "duplicate", "evidence_ids": ["card-1#c0"],
-                "same_core_features": True, "same_target_user": True,
-            }]})
+            return ObjectionBatch.model_validate(
+                {
+                    "objections": [
+                        {
+                            "idea_id": "idea-1",
+                            "claim": "A product already serves these users.",
+                            "kind": "duplicate",
+                            "evidence_ids": ["card-1#c0"],
+                            "same_core_features": True,
+                            "same_target_user": True,
+                        }
+                    ]
+                }
+            )
 
     async def fake_service(_name, _method, path, _body):
         if path == "/search":
@@ -209,10 +218,18 @@ async def test_discover_bounds_live_kb_evidence_before_model_calls(monkeypatch):
         async def chat(self, messages, schema):
             if schema is CandidateBatch:
                 base = sample().candidates[0].model_dump()
-                return CandidateBatch.model_validate({"candidates": [
-                    {**base, "id": f"idea-{number}", "title": f"Research planner {number}"}
-                    for number in range(5)
-                ]})
+                return CandidateBatch.model_validate(
+                    {
+                        "candidates": [
+                            {
+                                **base,
+                                "id": f"idea-{number}",
+                                "title": f"Research planner {number}",
+                            }
+                            for number in range(5)
+                        ]
+                    }
+                )
             assert len(messages[1]["content"]) <= 16000
             if schema is GapFindingBatch:
                 return GapFindingBatch(findings=[])
@@ -220,11 +237,17 @@ async def test_discover_bounds_live_kb_evidence_before_model_calls(monkeypatch):
 
     async def fake_service(_name, _method, path, body):
         assert path == "/search"
-        return {"evidence": [{
-            "evidence_id": f"product-{number}#c0", "card_id": f"product-{number}",
-            "quote": "An interview scheduling product. " * 100,
-            "url": f"https://example.org/product-{number}",
-        } for number in range(10)]}
+        return {
+            "evidence": [
+                {
+                    "evidence_id": f"product-{number}#c0",
+                    "card_id": f"product-{number}",
+                    "quote": "An interview scheduling product. " * 100,
+                    "url": f"https://example.org/product-{number}",
+                }
+                for number in range(10)
+            ]
+        }
 
     monkeypatch.setattr(ideation, "LLMClient", FakeClient)
     monkeypatch.setattr(ideation, "service", fake_service)
@@ -241,7 +264,11 @@ async def test_discover_drops_ideator_candidates_with_unknown_citations(monkeypa
         async def chat(self, _messages, schema):
             if schema is CandidateBatch:
                 valid = sample().candidates[0].model_dump()
-                invalid = {**valid, "id": "idea-invented", "evidence_ids": ["invented#c0"]}
+                invalid = {
+                    **valid,
+                    "id": "idea-invented",
+                    "evidence_ids": ["invented#c0"],
+                }
                 return CandidateBatch.model_validate({"candidates": [invalid, valid]})
             if schema is GapFindingBatch:
                 return GapFindingBatch(findings=[])

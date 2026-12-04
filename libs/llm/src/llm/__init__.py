@@ -125,9 +125,12 @@ async def service(name, method, path, body=None):
     url = os.getenv(name.upper() + "_URL", f"http://{name}:8000") + path
     run_id = body.get("run_id") if isinstance(body, dict) else None
     start = time.monotonic()
-    timeout = 600 if (
-        name in {"validators", "scorer"} and path == "/score"
-    ) or (name == "critic" and path == "/check") else 90
+    timeout = (
+        600
+        if (name in {"validators", "scorer"} and path == "/score")
+        or (name == "critic" and path == "/check")
+        else 90
+    )
     async with httpx.AsyncClient(timeout=timeout) as client:
         try:
             result = await client.request(
