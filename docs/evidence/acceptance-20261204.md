@@ -18,6 +18,10 @@ still needs a successful evidence-citing Ideator/Gap Analyst/Skeptic run.
 The durable follow-up Job `discover-ranked-retry-20261204` failed when the
 single-node local cluster restarted while it and the Validate retry competed
 for the CPU model. No ranked output was saved.
+A subsequent solo Job `discover-ranked-sequential-20261204` remained active
+for 169 minutes without producing a readable result while the local API was
+repeatedly unresponsive. It was stopped to restore the single-node cluster.
+This also does not establish a ranked result.
 
 ## Validate
 
