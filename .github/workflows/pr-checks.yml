@@ -2,7 +2,7 @@ name: pr-checks
 on:
   pull_request:
   push:
-    branches: [dev]
+    branches: [dev, main]
 jobs:
   test:
     runs-on: ubuntu-latest
