@@ -22,6 +22,10 @@ A subsequent solo Job `discover-ranked-sequential-20261204` remained active
 for 169 minutes without producing a readable result while the local API was
 repeatedly unresponsive. It was stopped to restore the single-node cluster.
 This also does not establish a ranked result.
+After the orphaned test pod was removed, the local k3d node was restarted to
+clear the remaining CPU load. The six affected services (KB, Tools,
+Ideation, Scorer, Orchestrator, Gateway) returned to their configured ready
+replica counts. No further model-heavy jobs were started.
 
 ## Validate
 
