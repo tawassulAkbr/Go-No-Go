@@ -5,13 +5,48 @@ resources:
 - namespace.yaml
 - services.yaml
 - stateful.yaml
+- scorer-model-pvc.yaml
+- agentops-pvc.yaml
+- eval-results-pvc.yaml
 - ingress.yaml
 - networkpolicy.yaml
+- gateway-hpa.yaml
+- cron-scout-hn.yaml
+- cron-scout-github.yaml
+- cron-scout-producthunt.yaml
+- cron-scout-crates.yaml
+- cron-ingestion.yaml
+- cron-scout-rubygems.yaml
+- cron-scout-reddit.yaml
 configMapGenerator:
+- name: budgets
+  files:
+  - budgets.yaml=config/budgets.yaml
 - name: platform-config
   literals:
   - ORCHESTRATOR_URL=http://orchestrator:8000
   - VERDICT_URL=http://verdict:8000
+  - REDIS_URL=redis://redis:6379
+  - QDRANT_URL=http://qdrant:6333
+  - KB_URL=http://kb:8000
+  - ANALYST_URL=http://analyst:8000
+  - TOOLS_URL=http://tools:8000
   - API_BASE=/api
+  - PROFILE_URL=http://profile:8000
+  - SCORER_URL=http://scorer:8000
+  - LLM_PROVIDER_ORDER=ollama,openai,xai
+  - TRACE_URL=http://agentops:8000/trace
+  - AGENTOPS_URL=http://agentops:8000
+  - CRITIC_URL=http://critic:8000
+- name: rubric-versions
+  literals:
+  - RUBRIC_VERSION=v1
+  - LLM_MODE=hosted
+  - LLM_CASSETTES=/app/tests/cassettes
+  - OLLAMA_URL=http://127.0.0.1:11434
+  - OLLAMA_MODEL=phase8-scorer
+- name: verdict-config
+  files:
+  - verdict.yaml=config/verdict.yaml
 generatorOptions:
   disableNameSuffixHash: true

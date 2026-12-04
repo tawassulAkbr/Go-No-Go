@@ -1,0 +1,50 @@
+{
+  "artifacts": [
+    {
+      "path": "rubrics/competition@v1.yaml",
+      "sha256": "f028cffeb3032a561caf248fbfa231e1914d7623cdc324cb3f2e495c6d162749",
+      "version": "v1"
+    },
+    {
+      "path": "rubrics/demand_pain@v1.yaml",
+      "sha256": "2c957b2c9da4677e03864eb78175703bbef5bbf5bbc212bcdd734a437f3bd95f",
+      "version": "v1"
+    },
+    {
+      "path": "rubrics/differentiation@v1.yaml",
+      "sha256": "f63d18c4103523a0884384ee27313ecac96622411798fecc14f630f108afe025",
+      "version": "v1"
+    },
+    {
+      "path": "rubrics/feasibility@v1.yaml",
+      "sha256": "ae77f2444169d96cf84b741ed90ea07b2d218f24f9f25837928fef7b86e9ccf3",
+      "version": "v1"
+    },
+    {
+      "path": "rubrics/learning@v1.yaml",
+      "sha256": "fafd0611ffb31ac08d7de1ead1a30074f9fc6e354caceb6a2710e104a02b32c8",
+      "version": "v1"
+    },
+    {
+      "path": "rubrics/risk@v1.yaml",
+      "sha256": "c58a4e5a027374ff506c184ccaf27145d80495e38f1f6cee9b0a4a109a1faf9c",
+      "version": "v1"
+    },
+    {
+      "path": "services/ideation/prompts/gap_analyst_v1.txt",
+      "sha256": "5eca48eaad1632efc977d639d9708caf5e4a27bc903d7dbdcaef9f895f571388",
+      "version": "v1"
+    },
+    {
+      "path": "services/ideation/prompts/ideator_v1.txt",
+      "sha256": "43295aeed42bac428e18e4c05f1cbd36136670e21031252ebf736404044bc60a",
+      "version": "v1"
+    },
+    {
+      "path": "services/ideation/prompts/skeptic_v1.txt",
+      "sha256": "ca10e913e8db1ab88fc5fd77b959b435e1fda8a6e72823df2f41b84be99fbf61",
+      "version": "v1"
+    }
+  ],
+  "schema_version": 1
+}

@@ -2,3 +2,48 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
 - ../../base
+configMapGenerator:
+- name: rubric-versions
+  behavior: merge
+  literals:
+  - OLLAMA_MODEL=qwen2.5:1.5b-instruct
+patches:
+- target:
+    kind: Deployment
+  patch: |-
+    - op: add
+      path: /spec/template/spec/containers/0/readinessProbe/timeoutSeconds
+      value: 3
+    - op: add
+      path: /spec/template/spec/containers/0/livenessProbe/timeoutSeconds
+      value: 3
+    - op: add
+      path: /spec/template/spec/containers/0/livenessProbe/failureThreshold
+      value: 6
+- target:
+    kind: Deployment
+    name: scorer
+  patch: |-
+    - op: replace
+      path: /spec/strategy
+      value:
+        type: Recreate
+    - op: replace
+      path: /spec/template/spec/containers/0/readinessProbe/timeoutSeconds
+      value: 12
+    - op: replace
+      path: /spec/template/spec/containers/1/livenessProbe/failureThreshold
+      value: 6
+- target:
+    kind: StatefulSet
+    name: postgres
+  patch: |-
+    - op: add
+      path: /spec/template/spec/containers/0/readinessProbe/timeoutSeconds
+      value: 5
+    - op: add
+      path: /spec/template/spec/containers/0/livenessProbe/timeoutSeconds
+      value: 5
+    - op: add
+      path: /spec/template/spec/containers/0/livenessProbe/failureThreshold
+      value: 6

@@ -28,3 +28,13 @@
 
 **Tests:** Discover transition table (every state and edge); debate stops at 3 rounds; defeated idea is dropped; every idea has gap evidence ids; what-if only re-runs dependants; challenge penalties applied by M11 (not by an LLM).
 **Screenshots:** Discover results, challenge, what-if v2, INSUFFICIENT EVIDENCE card, compare view.
+
+### Working-tree implementation status (2026-11-30)
+
+- The signed-in gateway Discover screen asks M7 for a selected niche's cited gaps and sends profile + snapshot evidence to M8. M8 queries the KB for each candidate, supplies those records to the Skeptic and M12, validates citations, drops ideas above profile hour capacity, and caps debate at three rounds. A supported duplicate objection can therefore cite an existing KB record.
+- The gateway sends surviving candidates through M3 Validate, answers the hours clarifier from each candidate's estimate, and returns the persisted M11 verdict. Completed cards are sorted GO → PIVOT → NO-GO → INSUFFICIENT EVIDENCE, then score and confidence. Runs waiting for approval/input remain marked `validation_required`.
+- The gateway's what-if route applies only the exact M11 proposal. It invokes the orchestrator recompute path, writes the next idea version, and reruns the dependent scorer group before M11; the UI provides an Apply action and refreshes version history.
+- An evidence-backed challenge is sent to M12; if accepted, its objection is passed to M11 and the updated verdict is persisted. Compare/history and missing-evidence cards have UI/API paths.
+- The distinct Gap Analyst step now reviews each generated candidate against the supplied gaps and KB evidence. M12 checks each complaint or missing-feature claim; findings with unknown citations or without M12 support are dropped before results are returned.
+- The [local Compose run](../evidence/phase0-9/local-compose-2026-11-30.md) serves the UI and completed a live Validate run, but the model providers returned errors and M11 abstained. The current 2,297-card snapshot produces zero source-cited gaps, so Discover-Ideas cannot yet return ranked candidates. History, compare, what-if-unavailable and an evidence-free challenge were exercised through the running gateway; supported challenge, what-if v2 and integrated browser screenshots remain pending.
+- Fresh local checks on 2026-11-30: CI-equivalent backend suite (190 passed, 4 skipped), UI suite (13 tests), UI lint/typecheck/build, Ruff, mypy, and 100% Verdict Engine branch coverage. Earlier phase acceptance gaps requiring human labels, a trained model, second-PC evidence, and target-cluster proof remain open.

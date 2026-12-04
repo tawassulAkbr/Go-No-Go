@@ -1,4 +1,6 @@
-.venv/
+.venv*/
+.python/
+.pytest-*/
 __pycache__/
 *.egg-info/
 build/
@@ -13,6 +15,8 @@ models/
 data/raw/
 *.log
 .pytest_cache/
+**/.pytest_cache/
+**/__pycache__/
 .mypy_cache/
 .ruff_cache/
 .aws/
@@ -20,4 +24,3 @@ data/raw/
 .agents/
 .git
 docs/
-k8s/
