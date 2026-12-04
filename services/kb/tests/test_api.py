@@ -43,3 +43,21 @@ async def test_second_search_uses_versioned_redis_cache(monkeypatch):
     assert first.status_code == second.status_code == 200
     assert first.json()["cache_hit"] is False
     assert second.json()["cache_hit"] is True
+
+
+@pytest.mark.asyncio
+async def test_resolve_evidence_returns_exact_live_chunks_and_omits_unknown_ids(monkeypatch):
+    retrieval = index([card("Offline queue", "github", "offline", "2026-09-01")])
+    monkeypatch.setattr(main, "retrieval", lambda: retrieval)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://test") as client:
+        response = await client.post("/evidence/resolve", json={
+            "evidence_ids": ["card_offline queue#c0", "unknown#c0"]
+        })
+    assert response.status_code == 200
+    assert response.json()["evidence"] == [{
+        "evidence_id": "card_offline queue#c0",
+        "card_id": "card_offline queue",
+        "quote": retrieval.by_id["card_offline queue#c0"][1],
+        "source": "github",
+        "url": "https://example.org/Offline%20queue",
+    }]
