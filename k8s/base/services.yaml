@@ -19,6 +19,12 @@ spec:
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        env:
+        - name: ENVIRONMENT
+          value: production
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef: { name: platform-secrets, key: JWT_SECRET }
         ports: [{ containerPort: 8000 }]
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
@@ -105,12 +111,30 @@ spec:
     metadata: { labels: { app: profile } }
     spec:
       securityContext: { runAsNonRoot: true }
+      initContainers:
+      - name: migrate
+        image: k3d-idea-registry:5001/profile:0000000
+        command: ["alembic","upgrade","head"]
+        env:
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef: { name: platform-secrets, key: POSTGRES_PASSWORD }
+        resources:
+          requests: { cpu: 25m, memory: 64Mi }
+          limits: { cpu: 250m, memory: 256Mi }
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: { drop: [ALL] }
       containers:
       - name: profile
         image: k3d-idea-registry:5001/profile:0000000
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        env:
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef: { name: platform-secrets, key: POSTGRES_PASSWORD }
         ports: [{ containerPort: 8000 }]
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
@@ -157,7 +181,10 @@ spec:
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        - configMapRef: { name: rubric-versions }
         ports: [{ containerPort: 8000 }]
+        volumeMounts:
+        - { name: budgets, mountPath: /app/config/budgets.yaml, subPath: budgets.yaml, readOnly: true }
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
           initialDelaySeconds: 2
@@ -172,6 +199,9 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
+      volumes:
+      - name: budgets
+        configMap: { name: budgets, items: [{ key: budgets.yaml, path: budgets.yaml }] }
 ---
 apiVersion: v1
 kind: Service
@@ -203,6 +233,10 @@ spec:
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        env:
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef: { name: platform-secrets, key: POSTGRES_PASSWORD }
         ports: [{ containerPort: 8000 }]
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
@@ -247,9 +281,16 @@ spec:
       - name: tools
         image: k3d-idea-registry:5001/tools:0000000
         imagePullPolicy: Always
+        env:
+        - { name: OLLAMA_BASE_URL, value: http://scorer:11434/v1 }
+        - { name: OLLAMA_MODEL, value: qwen2.5:1.5b-instruct }
         envFrom:
         - configMapRef: { name: platform-config }
+        - secretRef: { name: api-keys, optional: true }
+        - secretRef: { name: llm-pricing, optional: true }
         ports: [{ containerPort: 8000 }]
+        volumeMounts:
+        - { name: budgets, mountPath: /app/config/budgets.yaml, subPath: budgets.yaml, readOnly: true }
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
           initialDelaySeconds: 2
@@ -264,6 +305,9 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
+      volumes:
+      - name: budgets
+        configMap: { name: budgets, items: [{ key: budgets.yaml, path: budgets.yaml }] }
 ---
 apiVersion: v1
 kind: Service
@@ -295,6 +339,10 @@ spec:
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        env:
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef: { name: platform-secrets, key: POSTGRES_PASSWORD }
         ports: [{ containerPort: 8000 }]
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
@@ -305,8 +353,8 @@ spec:
           initialDelaySeconds: 5
           periodSeconds: 10
         resources:
-          requests: { cpu: 25m, memory: 64Mi }
-          limits: { cpu: 250m, memory: 256Mi }
+          requests: { cpu: 100m, memory: 256Mi }
+          limits: { cpu: 1000m, memory: 2Gi }
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
@@ -341,6 +389,10 @@ spec:
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        env:
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef: { name: platform-secrets, key: POSTGRES_PASSWORD }
         ports: [{ containerPort: 8000 }]
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
@@ -351,8 +403,8 @@ spec:
           initialDelaySeconds: 5
           periodSeconds: 10
         resources:
-          requests: { cpu: 25m, memory: 64Mi }
-          limits: { cpu: 250m, memory: 256Mi }
+          requests: { cpu: 100m, memory: 128Mi }
+          limits: { cpu: 1000m, memory: 512Mi }
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
@@ -433,6 +485,7 @@ spec:
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        - configMapRef: { name: rubric-versions }
         ports: [{ containerPort: 8000 }]
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
@@ -472,18 +525,22 @@ spec:
   template:
     metadata: { labels: { app: scorer } }
     spec:
-      securityContext: { runAsNonRoot: true }
+      securityContext: { runAsNonRoot: true, fsGroup: 10001 }
       containers:
       - name: scorer
         image: k3d-idea-registry:5001/scorer:0000000
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        - configMapRef: { name: rubric-versions }
         ports: [{ containerPort: 8000 }]
+        volumeMounts:
+        - { name: scorer-model, mountPath: /models, readOnly: true }
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
           initialDelaySeconds: 2
           periodSeconds: 5
+          timeoutSeconds: 12
         livenessProbe:
           httpGet: { path: /health, port: 8000 }
           initialDelaySeconds: 5
@@ -494,6 +551,41 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
+      - name: ollama
+        image: ollama/ollama:0.12.6
+        imagePullPolicy: IfNotPresent
+        env:
+        - { name: OLLAMA_HOST, value: "0.0.0.0:11434" }
+        - { name: OLLAMA_MODELS, value: /models/ollama }
+        - { name: HOME, value: /models }
+        ports: [{ containerPort: 11434 }]
+        startupProbe:
+          httpGet: { path: /api/version, port: 11434 }
+          periodSeconds: 5
+          failureThreshold: 30
+        readinessProbe:
+          httpGet: { path: /api/tags, port: 11434 }
+          periodSeconds: 10
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet: { path: /api/version, port: 11434 }
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - { name: scorer-model, mountPath: /models }
+        resources:
+          requests: { cpu: "1", memory: 2Gi }
+          limits: { cpu: "3", memory: 4Gi }
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          runAsGroup: 10001
+          allowPrivilegeEscalation: false
+          capabilities: { drop: [ALL] }
+      volumes:
+      - name: scorer-model
+        persistentVolumeClaim: { claimName: scorer-models }
 ---
 apiVersion: v1
 kind: Service
@@ -502,7 +594,9 @@ metadata:
   namespace: idea-validator
 spec:
   selector: { app: scorer }
-  ports: [{ port: 8000, targetPort: 8000 }]
+  ports:
+  - { name: http, port: 8000, targetPort: 8000 }
+  - { name: ollama, port: 11434, targetPort: 11434 }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -525,6 +619,8 @@ spec:
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        volumeMounts:
+        - { name: verdict-config, mountPath: /app/config, readOnly: true }
         ports: [{ containerPort: 8000 }]
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
@@ -540,6 +636,9 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
+      volumes:
+      - name: verdict-config
+        configMap: { name: verdict-config }
 ---
 apiVersion: v1
 kind: Service
@@ -610,14 +709,18 @@ spec:
   template:
     metadata: { labels: { app: agentops } }
     spec:
-      securityContext: { runAsNonRoot: true }
+      securityContext: { runAsNonRoot: true, fsGroup: 10001 }
       containers:
       - name: agentops
         image: k3d-idea-registry:5001/agentops:0000000
         imagePullPolicy: Always
         envFrom:
         - configMapRef: { name: platform-config }
+        env:
+        - { name: AGENTOPS_DATA_DIR, value: /data/agentops }
         ports: [{ containerPort: 8000 }]
+        volumeMounts:
+        - { name: trace-data, mountPath: /data }
         readinessProbe:
           httpGet: { path: /ready, port: 8000 }
           initialDelaySeconds: 2
@@ -632,6 +735,9 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: { drop: [ALL] }
+      volumes:
+      - name: trace-data
+        persistentVolumeClaim: { claimName: agentops-data }
 ---
 apiVersion: v1
 kind: Service

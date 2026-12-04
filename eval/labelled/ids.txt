@@ -1,0 +1,2 @@
+# Add the P12 labelled idea IDs here before building the fine-tuning dataset.
+# Both project members must agree on these IDs. One ID per line.
