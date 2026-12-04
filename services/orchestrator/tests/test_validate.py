@@ -156,6 +156,22 @@ async def test_approval_restart_and_decline(harness, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_interrupted_scoring_run_can_continue_from_persisted_state(harness):
+    complete = await start()
+    interrupted = copy.deepcopy(complete)
+    interrupted["phase"] = workflow.S.SCORING
+    interrupted.pop("verdict", None)
+    harness.rows[f"/runs/{complete['run_id']}"]["state_json"] = interrupted
+
+    recovered = await workflow.resume(
+        complete["run_id"], "continue", workflow.Resume(user_id="student")
+    )
+
+    assert recovered["phase"] == workflow.S.CARD
+    assert recovered["verdict"]["verdict"]
+
+
+@pytest.mark.asyncio
 async def test_unavailable_or_empty_evidence(harness):
     harness.items = []
     for unavailable in (False, True):
@@ -199,6 +215,25 @@ def test_scoring_evidence_limits_prompt_and_keeps_source_diversity():
     assert len(selected) == 4
     assert {row["source"] for row in selected} == {"hn", "github", "crates"}
     assert selected[0]["evidence_id"] == "e0"
+
+
+@pytest.mark.asyncio
+async def test_search_excludes_cards_unrelated_to_the_idea(monkeypatch):
+    records = [
+        {**EVIDENCE[0], "quote": "Campus food rescue sends students discount notifications."},
+        {**EVIDENCE[1], "quote": "Students need a study planner for assignments and deadlines."},
+    ]
+
+    async def kb(_name, _method, _path, _body):
+        return {"evidence": records, "kb_version": "test-kb"}
+
+    monkeypatch.setattr(workflow, "service", kb)
+    state = {"idea": "A study planner for university students and assignments", "results": []}
+
+    await workflow.search(state)
+
+    assert [item["evidence_id"] for item in state["results"]] == ["card_1#c0"]
+    assert state["group_ids"]["demand"] == ["card_1#c0"]
 
 
 @pytest.mark.asyncio

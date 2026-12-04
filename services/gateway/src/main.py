@@ -33,6 +33,7 @@ ORCHESTRATOR_URL = os.getenv("ORCHESTRATOR_URL", "http://orchestrator:8000").rst
 VERDICT_URL = os.getenv("VERDICT_URL", "http://verdict:8000").rstrip("/")
 IDEATION_URL = os.getenv("IDEATION_URL", "http://ideation:8000").rstrip("/")
 ANALYST_URL = os.getenv("ANALYST_URL", "http://analyst:8000").rstrip("/")
+KB_URL = os.getenv("KB_URL", "http://kb:8000").rstrip("/")
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379")
 JWT_SECRET = os.getenv("JWT_SECRET", "development-only-change-me")
 JWT_TTL_SECONDS = int(os.getenv("JWT_TTL_SECONDS", "3600"))
@@ -226,7 +227,8 @@ async def call_service(
     try:
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(
-                900.0 if base == ORCHESTRATOR_URL else 8.0, connect=2.0
+                900.0 if base in {ORCHESTRATOR_URL, IDEATION_URL} else 8.0,
+                connect=2.0,
             )
         ) as client:
             response = await client.request(
@@ -630,35 +632,37 @@ async def discover_ideas(
     gap_data = await call_service(
         ANALYST_URL, "GET", "/gaps", params={"niche": selected["id"]}
     )
-    cards = {str(row.get("id")): row for row in market_cards()}
     evidence_ids: set[str] = set()
     chosen_gaps = []
     for gap in gap_data.get("gaps", []):
         ids = set(gap.get("evidence_ids", []))
-        card_ids = {str(item).split("#", 1)[0] for item in ids}
-        if not ids or not card_ids <= cards.keys() or len(evidence_ids | ids) > 300:
+        if not ids or len(evidence_ids | ids) > 300:
             continue
         evidence_ids.update(ids)
         chosen_gaps.append(gap)
         if len(chosen_gaps) >= 100:
             break
+    resolved = (
+        await call_service(
+            KB_URL,
+            "POST",
+            "/evidence/resolve",
+            json_body={"evidence_ids": sorted(evidence_ids)},
+        )
+        if evidence_ids else {"evidence": []}
+    )
+    cards = {row["evidence_id"]: row for row in resolved["evidence"]}
+    chosen_gaps = [
+        gap for gap in chosen_gaps
+        if set(gap["evidence_ids"]) <= cards.keys()
+    ]
     if not chosen_gaps:
         raise HTTPException(
             422, "No recurring, source-cited gaps are available for this niche"
         )
-    evidence = []
-    for evidence_id in sorted(evidence_ids):
-        row = cards[evidence_id.split("#", 1)[0]]
-        evidence.append(
-            {
-                "evidence_id": evidence_id,
-                "card_id": row["id"],
-                "quote": str(row.get("text") or row.get("summary") or row["name"])[
-                    :4000
-                ],
-                "url": row["url"],
-            }
-        )
+    evidence = [cards[evidence_id] for evidence_id in sorted({
+        evidence_id for gap in chosen_gaps for evidence_id in gap["evidence_ids"]
+    })]
     run_id = str(uuid4())
     result = await call_service(
         IDEATION_URL,
@@ -774,6 +778,16 @@ async def answer(
         "POST",
         f"/runs/{run_id}/answer",
         json_body={"user_id": user["id"], "answer": body.answer},
+    )
+
+
+@app.post("/runs/{run_id}/continue")
+async def continue_run(run_id: str, user: dict[str, str] = Depends(current_user)):
+    return await call_service(
+        ORCHESTRATOR_URL,
+        "POST",
+        f"/runs/{run_id}/continue",
+        json_body={"user_id": user["id"]},
     )
 
 

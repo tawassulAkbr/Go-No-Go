@@ -1,5 +1,12 @@
 # Review the Phase 6 CSV
 
+For a shorter handoff, use [`review_draft_tawassul.csv`](review_draft_tawassul.csv)
+or [`review_draft_ayesha.csv`](review_draft_ayesha.csv). Each contains that member's
+80 assigned rows, the existing AI Yes/No suggestions, and blank member-decision
+cells. `PENDING_MEMBER_CONFIRMATION` means the named member has not confirmed the
+row. Transfer confirmed decisions to `review_sheet.csv` before running the
+importer; the draft files are not baseline inputs.
+
 Open [`review_sheet.csv`](review_sheet.csv) in your editor or Excel. Each row is one possible result for the `query` in the first column. Ctrl+click the `candidate_url` in an editor, or copy it into a browser. Review **both** questions independently:
 
 | Column | Enter | Basis |

@@ -242,6 +242,22 @@ async def group_score(s, g):
 
 
 async def search(s):
+    # A reranker can rank every candidate even when the corpus has no match.
+    # Require two idea-specific terms before promoting a card into score evidence.
+    generic = {
+        "about", "allows", "build", "create", "helps", "ideas", "need",
+        "people", "project", "students", "system", "their", "there",
+        "tools", "university", "users", "with", "would",
+    }
+    idea_terms = {
+        term for term in re.findall(r"[a-z0-9]+", s["idea"].casefold())
+        if len(term) >= 4 and term not in generic
+    }
+
+    def relevant(row):
+        quote_terms = set(re.findall(r"[a-z0-9]+", row["quote"].casefold()))
+        return len(idea_terms & quote_terms) >= min(2, len(idea_terms))
+
     async def retrieve(query):
         return await service("kb", "POST", "/search", {"query": query[:500], "k": 8})
 
@@ -263,12 +279,13 @@ async def search(s):
             if isinstance(response, Exception)
             else response["evidence"]
         )
-        usable = [e for e in rows if not suspicious(e["quote"])]
-        if len(rows) > len(usable):
+        safe = [e for e in rows if not suspicious(e["quote"])]
+        usable = [e for e in safe if relevant(e)]
+        if len(rows) > len(safe):
             await event(
                 s,
                 "blocked_injection",
-                {"count": len(rows) - len(usable), "group": group},
+                {"count": len(rows) - len(safe), "group": group},
             )
         s["group_ids"][group] = [e["evidence_id"] for e in usable]
         all_rows.update({e["evidence_id"]: e for e in usable})
@@ -602,7 +619,9 @@ async def resume(rid: str, action: str, body: Resume):
         if row["user_id"] != body.user_id or row["mode"] != "validate":
             raise HTTPException(404, "Run unavailable")
         s = row["state_json"]
-        if action == "answer" and s["phase"] == S.WAIT_USER:
+        if action == "continue" and s["phase"] in ACTIVE:
+            pass
+        elif action == "answer" and s["phase"] == S.WAIT_USER:
             import re
 
             match = re.fullmatch(

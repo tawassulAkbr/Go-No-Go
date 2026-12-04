@@ -281,7 +281,10 @@ async def discover(body: Request):
             "Candidates and objections must come from the reviewed Discover workflow",
         )
 
-    evidence_by_id = {row.evidence_id: row.model_dump() for row in body.evidence}
+    evidence_by_id = {
+        row.evidence_id: {**row.model_dump(), "quote": row.quote[:500]}
+        for row in body.evidence
+    }
     supplied_evidence_ids = set(evidence_by_id)
     context = {
         "profile": body.profile.model_dump(),
@@ -301,24 +304,26 @@ async def discover(body: Request):
         CandidateBatch,
     )
     known_gaps = {str(gap.get("gap_id", gap.get("id", ""))) for gap in body.gaps}
-    if any(idea.gap_id not in known_gaps for idea in generated.candidates):
-        raise HTTPException(502, "Ideator returned a candidate for an unknown gap")
-    if len({idea.id for idea in generated.candidates}) != len(generated.candidates):
-        raise HTTPException(502, "Ideator returned duplicate candidate ids")
-    if any(
-        not set(idea.evidence_ids) <= supplied_evidence_ids
-        for idea in generated.candidates
-    ):
-        raise HTTPException(502, "Ideator returned an unknown evidence citation")
     gap_evidence = {
         str(gap.get("gap_id", gap.get("id", ""))): set(gap["evidence_ids"])
         for gap in body.gaps
     }
-    if any(
-        not set(idea.evidence_ids) & gap_evidence[idea.gap_id]
-        for idea in generated.candidates
-    ):
-        raise HTTPException(502, "Ideator did not cite the claimed gap")
+    valid_candidates = []
+    seen_ids = set()
+    for idea in generated.candidates:
+        citations = set(idea.evidence_ids)
+        if (
+            idea.id in seen_ids
+            or idea.gap_id not in known_gaps
+            or not citations <= supplied_evidence_ids
+            or not citations & gap_evidence[idea.gap_id]
+        ):
+            continue
+        seen_ids.add(idea.id)
+        valid_candidates.append(idea)
+    if not valid_candidates:
+        return run(body)
+    generated.candidates = valid_candidates
 
     # Search the KB for existing products before asking the Skeptic to review
     # candidates. These records are evidence for clone checks, not instructions.
@@ -329,13 +334,15 @@ async def discover(body: Request):
             "/search",
             {
                 "query": f"{idea.title}. {idea.description}. For {idea.target_user}",
-                "k": 10,
+                "k": 3,
                 "filters": {},
             },
         )
         for item in matches.get("evidence", []):
             try:
-                record = Evidence.model_validate(item)
+                record = Evidence.model_validate({
+                    **item, "quote": str(item.get("quote", ""))[:500]
+                })
             except (TypeError, ValidationError):
                 continue
             if record.evidence_id not in evidence_by_id:
