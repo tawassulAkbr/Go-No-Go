@@ -32,6 +32,8 @@ through `kubectl` inside the server container. The internal smoke used a
 disposable account and did not test the browser ingress.
 The two Analyst gaps are backed by the same two issue cards, as documented in
 `discover-20261204.md`; they do not establish two independent market sources.
+After the checks, the three k3d containers started for this audit were stopped;
+the workload readiness above is a point-in-time observation.
 
 ## Input and result gates
 
