@@ -1,0 +1,8 @@
+original_query,proposed_replacement_query,candidate_card_id,candidate_name,candidate_url,review_status
+personal budget tracking app,open source personal finance manager,card_418f7f2d,Paisa - Open-Source Personal Finance Manager,https://paisa.fyi/,PENDING_MEMBER_REVIEW
+database migration for Rust,Rust web framework,card_bb8fb2b4,Rust Web Framework,https://github.com/levkk/rwf,PENDING_MEMBER_REVIEW
+Ruby background job processing,SQLite-based message queue,card_89ee1f10,Drop-in SQS replacement based on SQLite,https://github.com/poundifdef/SmoothMQ,PENDING_MEMBER_REVIEW
+email newsletter publishing,private diary written by email,card_10cea722,Write a private diary using good old email,https://diaryemail.com/,PENDING_MEMBER_REVIEW
+AI assisted code review,open source software design IDE,card_185ddb0a,Whiteboard - open-source IDE for thoughtful software design,https://github.com/devdotfast/whiteboard,PENDING_MEMBER_REVIEW
+calendar scheduling for teams,one page calendar,card_4136834d,One Page Calendar 2020,https://davebakker.io/onepagecalendar,PENDING_MEMBER_REVIEW
+local first task management,local-first application synchronization,card_dd11ad01,ElectricSQL - Postgres to SQLite active-active sync,https://electric-sql.com/,PENDING_MEMBER_REVIEW
