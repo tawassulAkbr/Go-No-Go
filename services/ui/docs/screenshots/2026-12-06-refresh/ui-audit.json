@@ -1,0 +1,170 @@
+[
+  {
+    "page": "Overview",
+    "width": 375,
+    "scrollWidth": 360,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Discover",
+    "width": 375,
+    "scrollWidth": 360,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Validate",
+    "width": 375,
+    "scrollWidth": 360,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "History",
+    "width": 375,
+    "scrollWidth": 375,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Compare",
+    "width": 375,
+    "scrollWidth": 375,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Profile",
+    "width": 375,
+    "scrollWidth": 360,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Overview",
+    "width": 768,
+    "scrollWidth": 753,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Discover",
+    "width": 768,
+    "scrollWidth": 753,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Validate",
+    "width": 768,
+    "scrollWidth": 768,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "History",
+    "width": 768,
+    "scrollWidth": 768,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Compare",
+    "width": 768,
+    "scrollWidth": 768,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Profile",
+    "width": 768,
+    "scrollWidth": 753,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Overview",
+    "width": 1024,
+    "scrollWidth": 1009,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Discover",
+    "width": 1024,
+    "scrollWidth": 1009,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Validate",
+    "width": 1024,
+    "scrollWidth": 1009,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "History",
+    "width": 1024,
+    "scrollWidth": 1024,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Compare",
+    "width": 1024,
+    "scrollWidth": 1024,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Profile",
+    "width": 1024,
+    "scrollWidth": 1009,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Overview",
+    "width": 1440,
+    "scrollWidth": 1425,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Discover",
+    "width": 1440,
+    "scrollWidth": 1425,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Validate",
+    "width": 1440,
+    "scrollWidth": 1425,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "History",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Compare",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "small": [],
+    "overflow": []
+  },
+  {
+    "page": "Profile",
+    "width": 1440,
+    "scrollWidth": 1425,
+    "small": [],
+    "overflow": []
+  }
+]
