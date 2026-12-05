@@ -1,7 +1,7 @@
 # Submission audit — 5 December 2026
 
-This is a verification record for source revision `84dbee9` plus the local
-documentation corrections in the working branch. It is not a final team
+This is a verification record for source revision `84dbee9` and subsequent
+local submission and scorer-retry commits in the working branch. It is not a final team
 sign-off. The running Kubernetes images were built from earlier revisions; the
 gateway image was `k3d-idea-registry:5001/gateway:continue-20261204` when
 checked. The `delivery-state` marker still recorded `6766ae7`.
@@ -12,7 +12,7 @@ the local documentation corrections in this branch were not part of that merge.
 
 | Check | Result |
 |---|---|
-| CI-equivalent Python suite, excluding the reviewed retrieval gate | 300 passed, five skipped; Verdict Engine branch coverage 100% |
+| CI-equivalent Python suite, excluding the reviewed retrieval gate | 301 passed, five skipped after the scorer retry fix; Verdict Engine branch coverage 100% |
 | Ruff across `libs services jobs scripts` | Passed |
 | Mypy on shared sources and Verdict Engine | Passed (12 and two source files) |
 | Prompt and rubric registry | Nine versioned artifacts validated |
@@ -56,6 +56,11 @@ During scoring, one `kubectl top pod` sample showed the scorer pod at 3,063m
 CPU and 1,423 MiB, and KB at 801 MiB. This is a single diagnostic sample,
 not the required 50-call resource study. Scorer logs recorded local
 `ValueError` results and unsuccessful hosted fallbacks for several groups.
+The source scorer now gives one corrective prompt after an invalid local
+response, while preserving the exact-quote and citation checks. Its focused
+tests passed (12/12), but the corrected scorer image has not been built or
+deployed on this low-space workstation. The measured zero-supported-score
+result belongs to the earlier deployed image.
 
 ## Submission decision
 
