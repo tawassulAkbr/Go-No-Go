@@ -1,0 +1,82 @@
+/* Final type and control scale: legible at every supported viewport. */
+:root{
+  --type-caption:12px;
+  --type-secondary:13px;
+  --type-body:14px;
+  --type-lead:16px;
+  --motion-fast:160ms;
+  --motion-page:320ms;
+}
+.sidebar .nav-item,.breadcrumb,.user-profile b,.usage-card p,.usage-card button,
+.activity-info b,.table-idea b,.discovery-card h3,.discovery-card>p,
+.compare-row>span,.compare-score b,.score-row>span,.score-row>b,
+.gate-row>b,.gate-check,.verdict-summary p,.verdict-bottom p,
+.clarify-panel p,.whatif-panel p,.privacy-card p,.api-banner p,
+.auth-card label,.auth-card input,.auth-foot,.auth-foot button,
+.discover-form label,.validate-form label,.profile-form label,
+.field-row label,.field-row input,.field-row select,.profile-form input,
+.profile-form select,.input-action input,.validate-form textarea,
+.discovery-footer button,.source-link,.market-customer{
+  font-size:var(--type-secondary)!important;
+}
+.status-chip,.workspace-label,.nav-count,.user-profile small,
+.usage-heading,.eyebrow,.hero-tag,.hero-index,.art-label,
+.stat-top,.stat-change,.activity-info small,.activity-score,
+.activity-score small,.activity-date,.bottom-note,.bottom-note button,
+.page-footer,.text-button,.suggestions,.suggestions button,.result-count,
+.source-date,.prototype-note,.privacy-note,.scope-item small,
+.verdict-summary>div>span,.verdict-bottom>div>span,.gate-row>strong,
+.gate-row>small,.score-section-title>span,.score-row>small,
+.table-head,.table-score small,.table-date,.compare-selectors label,
+.versus,.compare-insight p,.live-head,.live-events p,
+.live-events p small,.live-cost,.approval-cost,.evidence-section p,
+.evidence-links a,.challenge-panel p,.challenge-panel select,
+.challenge-panel .button,.clarify-card>p,.clarify-card>label,
+.clarify-actions .button,.empty-state p,.auth-error,
+.api-banner>span,.api-banner button,.workspace-loading,.live-empty,
+.discover-controls,.discover-ai-controls label,.discover-ai-controls .button,
+.section-block>.idea-cards .discovery-card small,.sidebar-side-toggle,
+.top-avatar,.avatar,.approval-modal>p,.approval-actions .button,
+.skills-prompt span,.skills-prompt button,.profile-form .panel-heading p,
+.privacy-card>b,.suggestions span,.validate-form>label span,
+.scope-item>span{
+  font-size:var(--type-caption)!important;
+}
+.table-score,.verdict-summary>div>b,.score-section-title h3,
+.compare-head h3,.profile-tip p,.recommendations-head p,
+.recommendations-empty,.scope-item b{
+  font-size:var(--type-body)!important;
+}
+.activity-info b,.table-idea b,.discovery-card h3{
+  line-height:1.35;
+}
+.activity-row,.table-row{
+  min-height:68px;
+  height:auto;
+}
+.table-head{min-height:40px;height:auto}
+.discover-ai-controls .button:disabled{color:#18352d;background:#a9b9ae}
+:root[data-theme="dark"] .discover-ai-controls .button:disabled{color:#10271c;background:#a9b9ae}
+.status-chip.offline{color:#a54d35}
+.status-chip.offline i{background:#bd583d}
+:root[data-theme="dark"] .status-chip.offline{color:#ffb39f}
+.step{transition:background-color var(--motion-fast) ease,border-color var(--motion-fast) ease,color var(--motion-fast) ease,transform var(--motion-fast) ease}
+.step.active{transform:translateY(-2px)}
+.step span{transition:background-color var(--motion-fast) ease,color var(--motion-fast) ease}
+@media(max-width:520px){
+  .sidebar .nav-item{font-size:var(--type-body)!important}
+  .hero-actions .button,.hero-actions .hero-link{font-size:var(--type-body)!important}
+}
+.hero-card .orbit-one,.hero-card .orbit-two{
+  border-top-color:#cbf56a4d;
+  border-right-color:#cbf56a24;
+}
+@keyframes orbit-centered{
+  to{transform:translate(-50%,-50%) rotate(360deg)}
+}
+.hero-card .orbit-one{animation:orbit-centered 28s linear infinite}
+.hero-card .orbit-two{animation:orbit-centered 36s linear infinite reverse}
+@media(prefers-reduced-motion:reduce){
+  .hero-card .orbit-one,.hero-card .orbit-two{animation:none}
+  .step,.step span{transition:none;transform:none}
+}
