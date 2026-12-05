@@ -52,7 +52,7 @@ export async function apiRequest<T>(path: string, options: { method?: string; bo
   try {
     response = await fetch(`${apiBase()}${path}`, { method: options.method || 'GET', headers, body: options.body === undefined ? undefined : JSON.stringify(options.body), signal: options.signal })
   } catch {
-    throw new ApiError('Cannot reach the gateway. Start the Phase 5 services and try again.', 0)
+    throw new ApiError('Cannot connect to the service right now. Please try again shortly.', 0)
   }
   const result = response.status === 204 ? null : await response.json().catch(() => ({})) as Record<string, unknown>
   if (!response.ok) {
