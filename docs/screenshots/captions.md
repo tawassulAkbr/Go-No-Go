@@ -41,3 +41,7 @@ These images were captured from the running local services or the public merged 
 | `17-jenkins-build-console.png` | Build #17 console showing gateway and Phase 2 Smoke passed, release marker `6766ae7`, and `Finished: SUCCESS`. |
 
 Still to capture from actual results: completed Discover list, cited six-score Validate card, challenge and what-if version 2, reviewed retrieval score, real fine-tuning comparison, before/after confusion matrices, and signed contribution table. No screenshot should be made to imply a result that has not occurred.
+
+## 6 December UI refresh
+
+The 30 light and dark desktop and mobile captures in `services/ui/docs/screenshots/2026-12-06-refresh/` came from the local UI on port 5173, connected to the local gateway, using a disposable account. Eight representative images are copied here as `35` through `42` and included in the evidence PDF. The search image shows source-linked snapshot records, not generated or validated ideas. The responsive audit in the same folder checked six screens at 375, 768, 1024 and 1440 pixels; it found no measured horizontal overflow or text below 12 pixels. These are local browser captures, not proof of the Kubernetes host ingress on 6 December.
