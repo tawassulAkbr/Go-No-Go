@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -73,12 +73,15 @@ async function main() {
   const suffix = randomBytes(6).toString('hex')
   const email = `capture-${suffix}@example.com`
   const password = randomBytes(18).toString('hex')
-  const session = await api('/auth/register', null, {
-    method: 'POST',
-    body: JSON.stringify({ email, password, name: 'Project reviewer', skills: ['Python', 'research'], interests: ['education'] }),
-  })
+  const auditOnly = process.env.CAPTURE_AUDIT_ONLY === '1'
+  const session = auditOnly
+    ? { access_token: 'ui-layout-audit', user: { id: 'ui-layout-audit', email: 'layout@example.com' } }
+    : await api('/auth/register', null, {
+      method: 'POST',
+      body: JSON.stringify({ email, password, name: 'Project reviewer', skills: ['Python', 'research'], interests: ['education'] }),
+    })
   const token = session.access_token
-  const market = await api('/market/search?q=study&limit=3', token)
+  const market = auditOnly ? { results: [] } : await api('/market/search?q=study&limit=3', token)
   for (const card of (market.results || []).slice(0, 2)) {
     await api('/ideas', token, {
       method: 'POST',
@@ -100,10 +103,21 @@ async function main() {
     throw new Error(`Timed out waiting for ${expression}`)
   }
   const capture = async (name, captureBeyondViewport = true) => {
-    await pause(700)
+    if (process.env.CAPTURE_AUDIT_ONLY === '1' && process.env.CAPTURE_LAYOUT_SHOTS !== '1') return
+    await pause(1100)
     const row = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport })
     writeFileSync(join(out, name), Buffer.from(row.data, 'base64'))
     console.log(`Captured ${name}`)
+    if (process.env.CAPTURE_THEMES === '1') {
+      await evaluate("document.querySelector('.theme-toggle')?.click()")
+      await waitFor("document.documentElement.dataset.theme === 'dark'")
+      const dark = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport })
+      const darkName = name.replace(/\.png$/, '-dark.png')
+      writeFileSync(join(out, darkName), Buffer.from(dark.data, 'base64'))
+      console.log(`Captured ${darkName}`)
+      await evaluate("document.querySelector('.theme-toggle')?.click()")
+      await waitFor("document.documentElement.dataset.theme === 'light'")
+    }
   }
   const nav = async label => {
     const clicked = await evaluate(`(() => { const button = [...document.querySelectorAll('nav .nav-item, .sidebar-bottom .nav-item')].find(el => el.textContent.includes(${JSON.stringify(label)})); button?.click(); return Boolean(button) })()`)
@@ -115,6 +129,12 @@ async function main() {
     await send('Runtime.enable')
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
     await waitFor("document.querySelector('.auth-card') !== null")
+    await capture('08-ui-login.png')
+    if (process.env.CAPTURE_LAYOUT_SHOTS === '1') {
+      await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 850, deviceScaleFactor: 1, mobile: false })
+      await capture('08-ui-login-mobile.png')
+      await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
+    }
     await evaluate(`localStorage.setItem('gonogo-access-token', ${JSON.stringify(token)}); localStorage.setItem('gonogo-session-user', ${JSON.stringify(JSON.stringify(session.user))}); location.reload()`)
     await waitFor("document.querySelector('.breadcrumb b')?.textContent === 'Overview' && !document.querySelector('.workspace-loading')")
     await capture('09-ui-overview.png')
@@ -125,17 +145,47 @@ async function main() {
     const changed = await evaluate(`(() => { const input = document.querySelector('#niche'); if (!input) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'study'); input.dispatchEvent(new Event('input', {bubbles:true})); return true })()`)
     if (!changed) throw new Error('Discover search field missing')
     await evaluate("document.querySelector('.discover-form button')?.click()")
-    await waitFor("document.querySelectorAll('.idea-cards .discovery-card').length > 0")
+    if (!auditOnly) await waitFor("document.querySelectorAll('.idea-cards .discovery-card').length > 0")
     await capture('12-ui-discover-results.png')
     await nav('Validate')
     await capture('13-ui-validate.png')
     await nav('History')
-    await waitFor("document.querySelectorAll('.history-table .table-row').length >= 2")
+    if (!auditOnly) await waitFor("document.querySelectorAll('.history-table .table-row').length >= 2")
     await capture('14-ui-history.png')
     await nav('Compare')
-    await evaluate("document.querySelector('.compare-action')?.click()")
-    await waitFor("document.querySelector('.compare-panel') !== null")
+    if (!auditOnly) {
+      await evaluate("document.querySelector('.compare-action')?.click()")
+      await waitFor("document.querySelector('.compare-panel') !== null")
+    }
     await capture('15-ui-compare.png')
+    if (process.env.CAPTURE_AUDIT === '1') {
+      const audit = []
+      for (const width of [375, 768, 1024, 1440]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false })
+        for (const label of ['Overview', 'Discover', 'Validate', 'History', 'Compare', 'Profile']) {
+          await nav(label)
+          await pause(500)
+          if (width === 375 && process.env.CAPTURE_LAYOUT_SHOTS === '1') await capture(`${label.toLowerCase()}-mobile.png`)
+          const result = await evaluate(`(() => {
+            const small = [...document.querySelectorAll('body *')].filter(el => {
+              const text = [...el.childNodes].some(node => node.nodeType === 3 && node.textContent.trim())
+              const style = getComputedStyle(el)
+              return text && el.getClientRects().length && style.visibility !== 'hidden' && Number.parseFloat(style.fontSize) < 12
+            }).slice(0, 12).map(el => ({ tag: el.tagName.toLowerCase(), className: el.className?.baseVal || el.className || '', size: getComputedStyle(el).fontSize, text: el.textContent.trim().slice(0, 40) }))
+            const overflow = [...document.querySelectorAll('body *')].filter(el => {
+              const rect = el.getBoundingClientRect()
+              return rect.width && rect.right > innerWidth + 1 && getComputedStyle(el).position !== 'fixed'
+            }).slice(0, 8).map(el => ({ tag: el.tagName.toLowerCase(), className: el.className?.baseVal || el.className || '', right: Math.round(el.getBoundingClientRect().right) }))
+            return { width: innerWidth, scrollWidth: document.documentElement.scrollWidth, small, overflow }
+          })()`)
+          audit.push({ page: label, ...result })
+        }
+      }
+      if (process.env.CAPTURE_AUDIT_ONLY !== '1') writeFileSync(join(out, 'ui-audit.json'), JSON.stringify(audit, null, 2))
+      console.log(JSON.stringify(audit.filter(row => row.scrollWidth > row.width || row.small.length)))
+      console.log(`Responsive audit: ${audit.filter(row => row.scrollWidth > row.width || row.small.length).length} views need review`)
+      await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
+    }
     if (process.env.CAPTURE_VALIDATE === '1') {
       const started = await api('/validate', token, {
         method: 'POST',
@@ -188,10 +238,12 @@ async function main() {
       }
       await send('Network.setExtraHTTPHeaders', { headers: {} })
     }
-    console.log('All screenshots came from the live local UI and a disposable account.')
+    console.log(auditOnly ? `Layout audit used an empty local UI session; ${process.env.CAPTURE_LAYOUT_SHOTS === '1' ? 'layout screenshots were written' : 'no screenshots were written'}.` : 'All screenshots came from the live local UI and a disposable account.')
   } finally {
     ws.close()
     browserProcess.kill()
+    if (browserProcess.exitCode === null) await new Promise(done => browserProcess.once('exit', done))
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 }
 
