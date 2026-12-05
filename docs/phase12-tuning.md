@@ -5,7 +5,7 @@ when that file is absent, fewer than 30 ideas are present, or any verdict class
 is missing. The checked-in Phase 11 fixture is not a substitute for labels.
 
 ```powershell
-python scripts/tune.py --labels eval/labelled/labelled.jsonl --output eval/results/tuning-proposal.json
+python -m scripts.tune --labels eval/labelled/labelled.jsonl --output eval/results/tuning-proposal.json
 ```
 
 The seeded split keeps about 30% of each verdict class untouched while

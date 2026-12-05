@@ -8,7 +8,7 @@ It is not a team accuracy result until the inputs are reviewed human labels.
 Render the held-out before/after JSON and standalone PNG plot:
 
 ```powershell
-python scripts/phase12_report.py render --proposal eval/results/tuning-proposal.json --output-dir eval/results/phase12
+python -m scripts.phase12_report render --proposal eval/results/tuning-proposal.json --output-dir eval/results/phase12
 ```
 
 Inspect those files and record a two-member approval JSON with `approved_by`
@@ -19,7 +19,7 @@ regressed holdout objective or false-GO count, and changes outside weights and
 thresholds.
 
 ```powershell
-python scripts/phase12_report.py apply --proposal eval/results/tuning-proposal.json --approval eval/labelled/tuning-approval.json --new-version w3
+python -m scripts.phase12_report apply --proposal eval/results/tuning-proposal.json --approval eval/labelled/tuning-approval.json --new-version w3
 ```
 
 `apply` writes only `k8s/base/config/verdict.yaml`. Review that diff, render
