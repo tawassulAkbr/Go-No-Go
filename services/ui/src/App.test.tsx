@@ -150,6 +150,8 @@ test('explains why passed hard gates cannot replace unavailable dimension scores
   fireEvent.change(await screen.findByLabelText('Who will use this first?'), { target: { value: 'University students' } })
   fireEvent.click(screen.getByRole('button', { name: /continue to verdict engine/i }))
   await screen.findByText(/All six dimension scores are unavailable because the scoring service failed/i)
+  expect(screen.getByText('NOT ASSESSED')).toBeTruthy()
+  expect(screen.queryByText('STABLE')).toBeNull()
   expect(screen.getByText(/Passing the evidence, feasibility, and risk checks does not score those dimensions/i)).toBeTruthy()
   expect(screen.getByText('Restore the scoring service, then revalidate to generate cited dimension scores.')).toBeTruthy()
 })
