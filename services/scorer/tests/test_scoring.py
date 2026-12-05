@@ -105,6 +105,40 @@ async def test_invalid_local_output_retries_then_uses_hosted_fallback(monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_invalid_local_reason_gets_corrective_retry(monkeypatch):
+    monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
+    calls = []
+
+    async def completion(messages, _schema):
+        calls.append(messages)
+        reason = (
+            "Users report repeated delays."
+            if len(calls) == 2
+            else "The delays make the product commercially viable."
+        )
+        return json.dumps({
+            "demand_pain": {
+                "score": 3,
+                "confidence": 0.7,
+                "evidence_ids": ["card_a#c0"],
+                "reason": reason,
+            }
+        })
+
+    async def hosted(*_):
+        raise AssertionError("a corrected local response should not fall back")
+
+    monkeypatch.setattr(main, "_local_completion", completion)
+    monkeypatch.setattr(main, "_hosted_fallback", hosted)
+    result = await main.score_group(request())
+    assert len(calls) == 2
+    assert len(calls[0]) == 2
+    assert "previous response failed validation" in calls[1][-1]["content"]
+    assert result["usage"]["fallback"] is False
+    assert result["scores"][0]["reason"] == "Users report repeated delays."
+
+
+@pytest.mark.asyncio
 async def test_local_output_with_unretrieved_evidence_is_rejected(monkeypatch):
     monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
 
