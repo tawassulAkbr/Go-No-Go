@@ -5,6 +5,12 @@ to `python -m eval.retrieval.import_review`. The per-member draft files contain
 AI suggestions and are not baseline inputs. Current reviewer names and query
 rewrites in the main sheet must be confirmed by the named members; their
 presence alone does not establish that a person reviewed or authored them.
+`query_review_draft.csv` is a 20-row summary of the current candidate decisions.
+Its 26 proposed positives and seven queries with no positive are for member
+review. The blank `query_author` and `member_confirmed` cells must be completed
+by the actual members. This draft is not a verified baseline or an importer
+input; after review, update all eight matching rows per query in
+`review_sheet.csv` and run the importer below.
 
 For each assigned row, open `candidate_url` and check the card against the
 query. Record these decisions independently:
