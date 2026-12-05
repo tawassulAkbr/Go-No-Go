@@ -2,6 +2,14 @@
 
 This records checks made against the local workspace and existing lab cluster. It is an AI-assisted evidence draft for the two project members to review. Historical Jenkins screenshots and earlier load results remain dated evidence, not new results from this run.
 
+## Follow-up live walk on 6 December
+
+Docker Desktop restarted after disposable pytest caches and temporary report renders were removed; the host then had about 157 MB free, falling below 100 MB during checks. The duplicate Compose profile container was stopped because it kept restarting without its Compose Postgres dependency. The k3d server and registry ran. Its existing load balancer remained stopped, and host `kubectl` could not reach API port 58064. A temporary Nginx container on the k3d network exposed the existing ingress at `127.0.0.1:18080` for browser testing. The UI and `/api/health` each returned HTTP 200. Inside the server, all 14 application Deployments and three data StatefulSets were Ready; the sole non-running pod was a completed ingestion job.
+
+Edge exercised a disposable account through login screen, overview, profile, Discover search and results, Validate, history, compare, sign out, and sign in. A full Validate run reached a saved card with `INSUFFICIENT_EVIDENCE`, six score slots and six abstentions. The challenge and what-if panels opened. This verifies the abstention path, not the six cited scores or a GO/PIVOT/NO-GO result. The deployed UI image remained `ui:6766ae7`, older than current `dev`, and labeled that unscored result `STABLE`; the source UI was corrected to display `NOT ASSESSED` for insufficient evidence. The running cluster has not received that source correction.
+
+Jenkins `/login` returned HTTP 200. The authenticated job API reported build 19 still building; its console ended in a resumed Docker image assembly step, with no completed result. No new pipeline success, rollout, rollback or nightly evaluation is claimed. The remaining human review, dataset, model and submission gates below remain open.
+
 ## Source and local UI
 
 | Check | Observed result |
