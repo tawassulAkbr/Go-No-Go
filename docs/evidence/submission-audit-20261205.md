@@ -45,6 +45,17 @@ the workload readiness above is a point-in-time observation.
 | Jenkins nightly evaluation | The required reviewed label and retrieval baseline ConfigMaps are absent. Historical Jenkins delivery evidence does not count as a nightly evaluation result. |
 | Submission approval | The contribution table has blank PR, hours and signature cells. Final report review, second-PC fresh-clone test and submission remain unrecorded. |
 
+For member review, `eval/retrieval/query_review_draft.csv` now summarizes the
+20 current queries, 26 proposed positive candidates and seven queries without
+a proposed positive. It leaves `query_author` and `member_confirmed` blank.
+The private `review-input/phase12_ai_review_draft.csv` contains suggestions for
+the 12 preserved runs, but those cover only three recurring idea descriptions
+and remain outside the adjudicated export. Neither draft is a baseline or a
+human label.
+`review-input/phase12_case_inventory.csv` groups those 12 saved runs as
+seven, four and one repeats of the three descriptions, so the members can
+select genuinely new cases before reserving at least 30 distinct IDs.
+
 The actual full Validate attempt started as run
 `068dc8f6-7cde-4de5-8481-a3436e89d1d0`. It reached `WAIT_USER`, accepted
 the submitted clarification, retrieved 11 records and reached `CARD`. Its
@@ -58,9 +69,9 @@ not the required 50-call resource study. Scorer logs recorded local
 `ValueError` results and unsuccessful hosted fallbacks for several groups.
 The source scorer now gives one corrective prompt after an invalid local
 response, while preserving the exact-quote and citation checks. Its focused
-tests passed (12/12), but the corrected scorer image has not been built or
-deployed on this low-space workstation. The measured zero-supported-score
-result belongs to the earlier deployed image.
+tests passed (12/12). The corrected image was subsequently built, pushed and
+deployed; the second live run also reached CARD with zero supported scores.
+See `scorer-retry-live-20261205.md` for the image tag, run ID and measured result.
 
 ## Submission decision
 
