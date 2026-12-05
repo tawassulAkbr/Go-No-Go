@@ -9,3 +9,4 @@ class MemoryStorage implements Storage {
 }
 
 Object.defineProperty(window, 'localStorage', { configurable: true, value: new MemoryStorage() })
+Element.prototype.scrollIntoView = () => {}
