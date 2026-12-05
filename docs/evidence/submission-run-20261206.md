@@ -21,6 +21,8 @@ Inside the k3d server, `kubectl get deployments,statefulsets -n idea-validator` 
 
 Jenkins started and `/login` returned HTTP 200. Its `go-no-go-dev` Build #18 was still marked building after an earlier Docker/Jenkins shutdown; the console tail ended with a paused build resuming, not a completed delivery. Build #17 remained the last completed successful build. No new Jenkins deployment, ingress smoke, or nightly reviewed evaluation is claimed here.
 
+After the live checks, C: reached zero free bytes and Docker's engine became unavailable. Disposable pytest outputs, duplicate temporary captures and 20 temporary report/browser profiles were removed without touching project data or Docker volumes; about 184 MB was free afterward. Docker was not restarted with so little headroom, so the Ready count above is a point-in-time result. The report renderer now removes its own temporary Edge profile; a rerender left the profile count at zero. GitHub Actions push workflows completed successfully for both the `dev` submission commit and the `main` merge commit.
+
 ## Missing submission inputs
 
 Fine-tuning preparation refused the empty `eval/labelled/ids.txt` list. There is no reviewed 300-example training set, 60 hand-checked test examples, released GGUF, checksum or measured base/fine-tuned/hosted comparison. Retrieval query authorship and independent relevance review are incomplete, so no human-rated baseline exists. The independent Phase 12 verdict decisions, confusion matrices, contribution signatures and second-PC fresh-clone check are also absent. These require actual team review or external GPU/model resources; no fixture or AI draft is substituted for them.
