@@ -1,5 +1,20 @@
 # Submission handoff — 4 December 2026
 
+## Update checked on 6 December
+
+The retrieval sheet now contains 167 rows: 160 original candidates, one
+snapshot-backed Paisa candidate, and six external leads with provisional IDs
+and pending member decision cells. The earlier count of 11
+`Unclear` links is no longer current. The 20 existing human query rewrites were
+restored consistently across their rows after an import check found that they
+had been pasted into unrelated rows. Members must confirm the rewrites and
+cross-author attribution. Six queries still have no confirmed relevant card;
+see `eval/retrieval/missing_candidates_review.md` for search leads.
+
+The completed Validate exports described below were not available in this
+workspace on 6 December. No Phase 12 idea IDs or member labels were created,
+and no fine-tuning examples or measured model results can yet be claimed.
+
 ## Acceptance follow-up on 4 December
 
 The live Discover citation boundary, Ideation request timeout and evidence
@@ -45,7 +60,7 @@ the remaining acceptance experiments are complete.
 
 | Requirement | Measured state | Next action |
 |---|---|---|
-| Retrieval baseline | 20 queries, 160 candidate rows; all 160 human link, relevance, reviewer, query rewrite and author fields are empty. No baseline file. | Tawassul and Ayesha independently review assigned rows in `eval/retrieval/review_sheet.csv`; then run the importer and `eval.retrieval.run --write-baseline`. |
+| Retrieval baseline | The latest CSV contains 20 queries and 160 candidate rows. Relevance, reviewer, query rewrite, and cross-author fields are populated; 11 links remain `Unclear` and seven queries have no relevant candidate. No verified baseline file exists. The author assignments were confirmed by the member in conversation. | Resolve the 11 uncertain links, find and review relevant snapshot candidates for the seven uncovered queries, then run the importer and `eval.retrieval.run --write-baseline`. |
 | Phase 12 | 12 saved completed Validate runs, all `INSUFFICIENT_EVIDENCE`; no reserved ID set or adjudicated export. | Gather at least 30 distinct completed ideas covering all four verdict classes, complete separate member sheets, jointly adjudicate disagreements, then run `scripts/tune.py` on the export. |
 | Fine-tuning | No reviewed training split, 60 member-checked examples, trained GGUF, checksum, or three-model comparison. | Complete annotations; pass dataset and leakage guards; attach the private split to the Kaggle T4 notebook and run it; export/release the GGUF; compare base, tuned and hosted models on the checked set. |
 | Discover ranking | Two cited gaps exist; no recorded ranked list of validated generated ideas. | Run the authenticated Discover Ideas path and retain ranked output and citations. |
@@ -55,9 +70,9 @@ the remaining acceptance experiments are complete.
 
 ## Tomorrow's member review
 
-1. Open `eval/retrieval/REVIEW_INSTRUCTIONS.md` and fill your own assigned
-   Yes/No judgments, rewritten queries and reviewer names. AI suggestions
-   are beside the empty decision fields; do not copy them without checking.
+1. Open `eval/retrieval/REVIEW_INSTRUCTIONS.md` and resolve the remaining
+   unclear links and seven queries without a relevant card.
+   Confirm that the named reviewer actually made each recorded judgment.
 2. Choose the Phase 12 idea IDs together, then complete the two separate
    sheets and the joint disagreements sheet as specified in
    `eval/labelled/README.md`.

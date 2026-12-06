@@ -1,0 +1,8 @@
+query,proposed_candidate,source_url,snapshot_card_id,ai_fit_suggestion,member_link_decision,member_relevance_decision,reviewer,notes
+personal budget tracking app,Paisa,https://paisa.fyi/,card_418f7f2d,Likely Yes,,,,Already added to review_sheet.csv; confirm the member decisions there.
+database migration for Rust,refinery,https://github.com/rust-db/refinery,,Likely Yes,,,,Direct Rust SQL migration toolkit; ingest into KB and snapshot before baseline review.
+Ruby background job processing,Sidekiq,https://github.com/sidekiq/sidekiq,,Likely Yes,,,,Direct Ruby background job framework; ingest into KB and snapshot before baseline review.
+email newsletter publishing,Buttondown,https://buttondown.com/,,Likely Yes,,,,Newsletter writing and sending platform; ingest into KB and snapshot before baseline review.
+AI assisted code review,CodeRabbit,https://www.coderabbit.ai/,,Likely Yes,,,,Reviews pull requests automatically; ingest into KB and snapshot before baseline review.
+calendar scheduling for teams,Cal.com Teams,https://cal.com/teams,,Likely Yes,,,,Team booking and collective meetings; ingest into KB and snapshot before baseline review.
+local first task management,Super Productivity,https://super-productivity.com/,,Likely Yes,,,,Offline task manager with local-first data; ingest into KB and snapshot before baseline review.
