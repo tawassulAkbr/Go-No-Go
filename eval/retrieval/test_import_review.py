@@ -113,6 +113,28 @@ def test_unknown_candidate_cannot_become_verified(tmp_path, monkeypatch):
         import_review.import_rows(answers, candidates_path=candidates)
 
 
+def test_external_lead_needs_snapshot_card_before_import(tmp_path, monkeypatch):
+    answers, candidates = fixture(tmp_path, monkeypatch)
+    rows = list(csv.DictReader(answers.open(encoding="utf-8")))
+    rows.append(
+        {
+            **rows[0],
+            "candidate_card_id": "pending_map_product",
+            "relevant_yes_no_unclear": "Yes",
+        }
+    )
+    with answers.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+    with candidates.open("a", newline="", encoding="utf-8") as stream:
+        csv.writer(stream).writerow(["map hosting", "pending_map_product"])
+
+    assert import_review.review_status(answers)["pending_snapshot_cards"] == 1
+    with pytest.raises(ValueError, match="needs a snapshot card ID"):
+        import_review.import_rows(answers, candidates_path=candidates)
+
+
 def test_original_ai_query_cannot_be_imported_as_human_written(tmp_path, monkeypatch):
     answers, candidates = fixture(tmp_path, monkeypatch)
     rows = list(csv.DictReader(answers.open(encoding="utf-8")))
@@ -134,3 +156,32 @@ def test_status_reports_unfinished_fields_without_importing(tmp_path, monkeypatc
     assert all(
         value == 0 for key, value in status.items() if key.startswith("missing_")
     )
+
+
+def test_query_author_may_be_the_other_member(tmp_path, monkeypatch):
+    answers, candidates = fixture(tmp_path, monkeypatch)
+    rows = list(csv.DictReader(answers.open(encoding="utf-8")))
+    for row in rows:
+        row["reviewer"] = "Tawassul"
+        row["query_author"] = "Ayesha"
+    rows.append(
+        {
+            **rows[0],
+            "query": "book catalog",
+            "candidate_card_id": "card_c",
+            "human_query": "catalog books for readers",
+            "reviewer": "Ayesha",
+            "query_author": "Tawassul",
+        }
+    )
+    with answers.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+    with candidates.open("a", newline="", encoding="utf-8") as stream:
+        csv.writer(stream).writerow(["book catalog", "card_c"])
+    with import_review.QUERIES.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps({"query": "book catalog"}) + "\n")
+
+    result = import_review.import_rows(answers, candidates_path=candidates)
+    assert [item["query_author"] for item in result] == ["Ayesha", "Tawassul"]

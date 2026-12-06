@@ -9,9 +9,12 @@ claim that unreviewed AI drafts were hand-checked.
    checked fine-tuning annotations. Locally run `prepare_dataset.py` and
    `scripts/check_leakage.py`. The split must contain at least 300 training
    examples and its manifest must record at least 60 hand-checked test examples.
-2. Upload `jobs/finetune/data/train.jsonl`, `test.jsonl`, and `manifest.json`
-   as a private Kaggle Dataset named `gono-go-finetune` (or adjust the dataset
-   path in the notebook). Keep student review provenance private.
+2. Run `python3 jobs/finetune/kaggle/package_dataset.py`, extract
+   `jobs/finetune/kaggle/upload.zip`, and upload its three files at the root of
+   a private Kaggle Dataset named
+   `gono-go-finetune` (or adjust the dataset path in the notebook). The ZIP is
+   created only after the split and Phase 12 labels pass validation. Keep
+   student review provenance private.
 3. Import `train.ipynb` into a Kaggle Notebook, attach that Dataset, choose
    Settings → Accelerator → GPU T4 ×2, and enable internet for the base-model
    download. Run all cells. The notebook stops before training if the dataset

@@ -8,10 +8,9 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
-from eval.retrieval.run import QUERIES
-
 SHEET = Path(__file__).with_name("review_sheet.csv")
 CANDIDATES = Path(__file__).with_name("review_sheet_readable.csv")
+QUERIES = Path(__file__).with_name("queries.jsonl")
 
 
 def read_sheet(path: Path):
@@ -71,6 +70,10 @@ def import_rows(
     seen = set()
     for row in read_sheet(path):
         query, card_id = str(row["search_query"]).strip(), str(row["card_id"]).strip()
+        if card_id.startswith("pending_"):
+            raise ValueError(
+                f"External candidate for {query} still needs a snapshot card ID: {card_id}"
+            )
         pair = (query, card_id)
         if card_id not in expected[query]:
             raise ValueError(f"Unknown candidate for {query}: {card_id}")
@@ -120,7 +123,7 @@ def import_rows(
             raise ValueError(
                 f"Missing or inconsistent human query rewrite for: {query}"
             )
-        if len(authors) != 1 or "" in authors or not authors <= set(reviewers):
+        if len(authors) != 1 or "" in authors:
             raise ValueError(f"Missing or inconsistent query author for: {query}")
         relevant = sorted(
             {
@@ -144,6 +147,9 @@ def import_rows(
 
     if len({name.casefold() for item in output for name in item["reviewers"]}) < 2:
         raise ValueError("Judgments must include both team members")
+    reviewer_names = {name.casefold() for item in output for name in item["reviewers"]}
+    if any(item["query_author"].casefold() not in reviewer_names for item in output):
+        raise ValueError("Query authors must be project reviewers")
     if len({item["query"].casefold() for item in output}) != len(output):
         raise ValueError("Human query rewrites must be unique")
     if (
@@ -173,6 +179,9 @@ def review_status(path: Path = SHEET) -> dict[str, int]:
     return {
         "queries": len({row["search_query"] for row in rows}),
         "candidate_rows": len(rows),
+        "pending_snapshot_cards": sum(
+            str(row["card_id"]).startswith("pending_") for row in rows
+        ),
         **missing,
     }
 
