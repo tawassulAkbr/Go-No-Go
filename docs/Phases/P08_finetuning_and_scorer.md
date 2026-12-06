@@ -3,6 +3,8 @@
 > **Owner:** Member 2  
 > Part of the CS4032 *Idea Generator with Go / No-Go* project. [Rules](../rule.md) · [Checklist](../project_completion.md) · [Project index](../../README.md)
 
+For the current snapshot-to-dataset steps, Kaggle upload checklist, and time estimate, see the [Kaggle dataset and training runbook](P08_kaggle_dataset_and_training_runbook.md).
+
 
 **Goal:** a **cheaper, faster, more consistent** 1B–3B scorer that follows our rubric and evidence rule; **not** "smarter than hosted". **[G §6]**
 **Depends on:** P3 (rubrics), P6 (cards + retrieval), P7 (hosted scorer as the baseline/teacher). **Done when:** the model runs in its own container behind `POST /score`, falls back to the hosted model on invalid output, and the **comparison table** (base vs fine-tuned vs hosted) is produced.
