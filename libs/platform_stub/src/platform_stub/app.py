@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field, field_validator
-from tracing import trace_step
+from tracing import instrument_fastapi, trace_step
 
 
 class DemoRequest(BaseModel):
@@ -57,7 +57,11 @@ async def forward(url: str, request: DemoRequest) -> DemoResult:
         async with httpx.AsyncClient(
             transport=downstream_transport(), timeout=5.0
         ) as client:
-            response = await client.post(url, json=request.model_dump())
+            response = await client.post(
+                url,
+                json=request.model_dump(),
+                headers={"x-run-id": request.run_id} if request.run_id else None,
+            )
             response.raise_for_status()
         return DemoResult.model_validate(response.json())
     except (httpx.HTTPError, ValueError) as exc:
@@ -119,4 +123,4 @@ def create_app(service: str) -> FastAPI:
                     run_id=request.run_id or "unknown",
                 )
 
-    return app
+    return instrument_fastapi(app, service)

@@ -39,14 +39,14 @@ pip install pandas scikit-learn jsonschema httpx pytest
 5. Download `model.gguf` + `settings.json` + training curve. **Do not commit weights** [G]: upload `model.gguf` as a **GitHub Release asset** (or a registry) and put its link + SHA-256 in `jobs/finetune/MODEL.md`.
 
 ### 8C. Serving (M10, own container)
-1. **Pod layout:** container `scorer` (FastAPI wrapper: `POST /score`, `/health`, `/ready`, `/metrics`) + sidecar `llama-server` (llama.cpp server image) loading the GGUF from a **PVC** (`/models`).
+1. **Pod layout:** container `scorer` (FastAPI wrapper: `POST /score`, `/health`, `/ready`, `/metrics`) + local Ollama sidecar with a writable model store on the **PVC** (`/models`). Register an imported GGUF with `ollama create` before scoring.
 2. **Model import (no internet in the cluster):** copy the GGUF into the PVC with a helper pod:
    ```powershell
    kubectl apply -f k8s/model-import-pod.yaml                              # busybox pod mounting the models PVC
    kubectl cp .\model.gguf idea-validator/model-import:/models/model.gguf
    kubectl delete pod model-import -n idea-validator
    ```
-3. `/score` flow **[G]:** build prompt from rubric + idea + evidence → call llama-server → **validate JSON against the schema** → if invalid, **retry once** → still invalid → **fall back to the hosted model (via M5)** and **log the fallback** (`fallbacks_total` metric + trace).
+3. `/score` flow **[G]:** build prompt from rubric + idea + evidence → call Ollama `/api/chat` → **validate JSON against the schema** → if invalid, **retry once** → still invalid → **fall back to the hosted model (via M5)** and **log the fallback** (`fallbacks_total` metric + trace). M5 can use OpenAI or xAI (Grok) with separate runtime keys and pricing.
 4. **Requests and limits from measurements:** run 50 scoring calls while `kubectl top pod -n idea-validator` samples every 10 s; set requests ≈ typical, limits ≈ 1.5× peak. Write the numbers into the report.
 
 ### 8D. Evaluation (**one table [G §6.3]**)
@@ -58,6 +58,6 @@ pip install pandas scikit-learn jsonschema httpx pytest
 
 ### Phase 8 implementation status
 
-Implemented in `feature/phase-eight`: leakage-aware annotation and split tooling, M5 draft-label utility, JSON Schema validation, QLoRA training script and matching notebook, adapter merge/GGUF export, M10 FastAPI scorer, llama.cpp sidecar/PVC/import pod, one retry plus hosted M5 fallback, fallback metric and trace, and base/fine-tuned/hosted comparison tooling. M9 now calls M10 and passes its computed features and active rubric version. Phase 7's lost rubric version was fixed and covered by a regression check.
+Implemented across Phase 8 and the later Ollama integration: leakage-aware annotation and split tooling, M5 draft-label utility, JSON Schema validation, QLoRA training script and matching notebook, adapter merge/GGUF export, M10 FastAPI scorer, Ollama sidecar/PVC/import pod, one retry plus hosted M5 fallback, fallback metric and trace, and base/fine-tuned/hosted comparison tooling. M9 now calls M10 and passes its computed features and active rubric version. Phase 7's lost rubric version was fixed and covered by a regression check.
 
 Acceptance evidence is still pending and is not represented as complete: no P12 reserved IDs or hand-checked annotations were supplied; no hosted labels were generated; no GPU training, merged GGUF, release URL/checksum or training curve exists; the target Kubernetes cluster/model PVC was not available; no 50-call resource sample or `kubectl top` capture exists; and no comparison table or measured non-improvement example can be claimed. The scripts stop when required inputs are missing. Fill those results into `jobs/finetune/MODEL.md`, `docs/decisions/003-finetuned-scorer.md`, and `eval/results/` after the team runs them.

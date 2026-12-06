@@ -15,7 +15,10 @@ spec:
           containers:
           - name: scout-github
             image: k3d-idea-registry:5001/scouts:0000000
-            command: ["python","-m","scouts","--source","github","--limit","600"]
+            # Restrict this audit feed to an explicit, recurring request. Broad phrase
+            # searches previously collected generated seed-audit issues, which are not
+            # user demand and must not influence Discover.
+            command: ["python","-m","scouts","--source","github","--kind","issues","--query","\"I wish there was offline\" in:body is:issue","--limit","100"]
             envFrom:
             - configMapRef: { name: platform-config }
             env:
