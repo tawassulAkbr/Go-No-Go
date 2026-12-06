@@ -30,9 +30,13 @@
    Open `http://localhost:8081`, finish the wizard, install suggested plugins + **Pipeline**, **Git**, **Credentials Binding**, **Timestamper**. *(If Git Bash rewrites the socket path, use `//var/run/docker.sock`.)*
 3. **Kubeconfig as a Jenkins credential [G]:**
    ```powershell
-   k3d kubeconfig get idea-validator > kubeconfig-jenkins.yaml
+   $kubeconfigPath = Join-Path $PWD 'kubeconfig-jenkins.yaml'
+   $kubeconfigText = k3d kubeconfig get idea-validator
+   if ($LASTEXITCODE -ne 0) { throw 'Could not export the k3d kubeconfig.' }
+   [System.IO.File]::WriteAllText($kubeconfigPath, $kubeconfigText, [System.Text.UTF8Encoding]::new($false))
+   kubectl config set-cluster k3d-idea-validator --server=https://k3d-idea-validator-serverlb:6443 --kubeconfig=$kubeconfigPath
    ```
-   Edit `server:` to `https://k3d-idea-validator-serverlb:6443` (resolvable inside the k3d network). If you get a TLS name error: lab-only fix: delete `certificate-authority-data` and add `insecure-skip-tls-verify: true`, and note it in the report. Upload via *Manage Jenkins → Credentials → Global → Add → Secret file*, ID **`kubeconfig`**. **Delete the local file afterwards; never commit it.**
+   This writes UTF-8 without a BOM (PowerShell's `>` may write UTF-16). Keep the CA data and TLS verification when possible. If you get a TLS name error, use the insecure-skip workaround only as a lab-only fallback and record it in the report. Upload via *Manage Jenkins → Credentials → Global → Add → Secret file*, ID **`kubeconfig`**. **Delete the local file afterwards; never commit it.**
 4. **GitHub access:** the P2 Jenkins Pipeline job (*Pipeline script from SCM*, repo URL, branch `main`, script path `Jenkinsfile`) and credentials should already exist for the early smoke run. Verify its GitHub token credential (*Username with password*, ID `github`) and update the job as needed for the full delivery pipeline.
 5. **Trigger:** webhooks can't reach a laptop → **SCM polling** `H/2 * * * *`, or a tunnel (`ngrok http 8081`) if you prefer webhooks [G]. **Nightly eval:** `cron('H 2 * * *')`.
 
@@ -136,3 +140,13 @@ If the first command *succeeds*, your CNI is not enforcing policies; check `kube
   Screenshot the **rollout** (good update) and the **rollback**.
 - [ ] ConfigMaps: `verdict-config` (weights, thresholds, floors), `rubric-versions`, `budgets`. Secrets: API keys, DB password (created by `kubectl create secret`, never committed).
 - [ ] `docker system df` and `k3d cluster stop` when not working, to save RAM and disk.
+
+### Deployment files added (runtime acceptance pending)
+
+- `k8s/base/gateway-hpa.yaml` adds a 60% CPU target and 1–4 gateway replicas. `k8s/base/evaluation-job.yaml` runs the deterministic M11 evaluation with a hard deadline, no retry loop, resource limits and a baseline regression check.
+- The evaluation Job requires reviewed `eval-labels` (`labelled.jsonl`) and `eval-baseline` (`baseline.json`) ConfigMaps. It deliberately fails when either input is missing. Once the team owns the data, create them with `kubectl create configmap eval-labels --from-file=labelled.jsonl=<reviewed-jsonl>` and `kubectl create configmap eval-baseline --from-file=baseline.json=<reviewed-baseline>`.
+- `jenkins/Dockerfile` and `jenkins/run.ps1` create the Windows/Docker Desktop Jenkins lab image/container. The pipeline uses host-daemon registry address `PUSH_REG=localhost:5001` for build/push and cluster alias `CLUSTER_REG=k3d-idea-registry:5001` in manifests. The shell scripts keep `REGISTRY` as a backwards-compatible fallback.
+- A successful deployment stores its SHA in the `delivery-state` ConfigMap. Nightly runs skip build/push/deploy, require reviewed `eval-labels` and `eval-baseline` ConfigMaps, and run the evaluator image from that last successful deployment. Rollback only undoes deployments currently running the failed SHA and restores the previous release marker.
+- Kubernetes includes a `budgets` ConfigMap mounted by tools and orchestrator. Keep `k8s/base/config/budgets.yaml` synchronized with `config/budgets.yaml` when changing run limits. The scorer's Ollama sidecar now has startup, readiness and liveness probes; one-shot Jobs/CronJobs are bounded by their deadlines/restart policies instead of HTTP probes.
+- `scripts/verify_network_policy.py`, `scripts/loadtest.js`, and `scripts/measure_resources.ps1` prepare the M5-only egress, gateway HPA, and pod resource measurement demonstrations. Save observed results to [the Phase 10 evidence ledger](../evidence/phase10/README.md); values are intentionally blank until measured on the team's cluster.
+- Compose now includes ideation and agentops, and the CI/local build matrix includes the dedicated evaluation image. Do not mark P10 done until the team runs it on its k3d cluster and captures HPA, network-policy, rollout, rollback and green/failing CI/Jenkins evidence. No container or cluster was started for these file changes.

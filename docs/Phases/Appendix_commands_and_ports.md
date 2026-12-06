@@ -40,7 +40,7 @@ git shortlog -sn --all
 | M7 | `analyst` | 8107 | `analyst:8000` |
 | M8 | `ideation` | 8108 | `ideation:8000` |
 | M9 | `validators` | 8109 | `validators:8000` |
-| M10 | `scorer` (+ `llama-server` sidecar) | 8110 | `scorer:8000` |
+| M10 | `scorer` (+ `ollama` sidecar) | 8110 | `scorer:8000` |
 | M11 | `verdict` | 8111 | `verdict:8000` |
 | M12 | `critic` | 8112 | `critic:8000` |
 | M13 | `agentops` | 8113 | `agentops:8000` |

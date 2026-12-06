@@ -10,7 +10,7 @@ An interactive multi-agent system that helps a student choose a project. It coll
 
 > **The verdict is made by code, not by a language model.** Models produce six evidence-backed scores (0–5). A deterministic, unit-tested engine (M11) applies hard gates, weights, thresholds, confidence and a sensitivity check. This is decision support, not a prediction of success.
 
-The target deployment uses Kubernetes, GitHub Actions and Jenkins. Phase 0 is complete per team confirmation. Phase 1 adds the installable shared contracts and the repository workflow. Phase 2 adds deployable service stubs and a clearly marked demo UI; [workstation and team sign-off](docs/Phases/P02_manual_signoff.md) remains required before claiming a running deployment. Phase 3 adds the real M11 Verdict Engine API and versioned rubrics; the UI demo still returns labelled demo data until the later workflow phases connect real evidence and scores.
+The target deployment uses Kubernetes, GitHub Actions and Jenkins. Shared contracts, service code, the deterministic Verdict Engine, a four-source data snapshot, the authenticated UI/gateway, retrieval and scorer workflows are implemented. The local k3d cluster has run all 14 application Deployments and three data StatefulSets, but the latest full Validate and ranked Discover acceptance journeys remain unverified. The [5 December submission audit](docs/evidence/submission-audit-20261205.md) separates passing source and light runtime checks from the missing reviewed labels, model evaluation, member sign-off and final submission.
 
 ---
 
@@ -22,6 +22,7 @@ The target deployment uses Kubernetes, GitHub Actions and Jenkins. Phase 0 is co
 | [Rules](docs/rule.md) | Rules, requirements and limits (tags: **[B]** brief, **[G]** guide, **[T]** our convention). §19 holds our decisions A1–A10 |
 | [Completion checklist](docs/project_completion.md) | Master plan: acceptance checklist U1–U10, module checklist M1–M14, submission checklist, timeline |
 | [Phase plans P00–P13](docs/Phases/) | What each member builds, in order, with Windows setup |
+| [Phase 10 Jenkins lab](jenkins/README.md) and [Phase 10 evidence ledger](docs/evidence/phase10/README.md) | Jenkins setup, delivery checks, hardening demos, and runtime evidence status |
 | [Service interfaces](docs/api.md) | Gateway and internal endpoints used by the modules |
 | [Commands and ports](docs/Phases/Appendix_commands_and_ports.md) | Command cheat-sheet and port map |
 | `docs/decisions/` | Design decision records (at least 3) |
@@ -222,8 +223,13 @@ scripts\build_push.ps1
 kubectl create secret generic api-keys -n idea-validator `
   --from-literal=GITHUB_TOKEN=$env:GITHUB_TOKEN `
   --from-literal=PRODUCTHUNT_TOKEN=$env:PRODUCTHUNT_TOKEN `
-  --from-literal=LLM_API_KEY=$env:LLM_API_KEY
+  --from-literal=OPENAI_API_KEY=$env:OPENAI_API_KEY `
+  --from-literal=XAI_API_KEY=$env:XAI_API_KEY
 ```
+
+M5 tries local Ollama first, then OpenAI, then xAI by default; set `LLM_PROVIDER_ORDER` to change that order. For Compose, pull the selected model after starting the Ollama service with `docker compose --profile app exec ollama ollama pull qwen2.5:1.5b-instruct`. Hosted fallback needs provider-specific prices in `llm-pricing`: `OPENAI_INPUT_USD_PER_MILLION`, `OPENAI_OUTPUT_USD_PER_MILLION`, `XAI_INPUT_USD_PER_MILLION`, and `XAI_OUTPUT_USD_PER_MILLION`. No provider key is required for Ollama. Never commit a populated `.env` or a Kubernetes Secret.
+
+On the local k3d cluster, `scripts\create_local_llm_secrets.ps1` reads the configured keys and prices from the ignored `.env`, sends them to Kubernetes over stdin, and prints only Secret names. Run it after creating the namespace, then `docker exec k3d-idea-validator-server-0 kubectl rollout restart deployment/tools -n idea-validator` to load the new environment. If no hosted credentials are configured, the scorer still abstains when local model generation fails.
 
 Also create the database password and JWT secret the same way (names are listed in `.env.example`).
 
@@ -260,13 +266,16 @@ kubectl wait --for=jsonpath='{.status.phase}'=Bound pvc/scorer-models -n idea-va
 kubectl apply -f k8s/model-import-pod.yaml
 kubectl wait --for=condition=Ready pod/model-import -n idea-validator --timeout=120s
 kubectl cp .\model.gguf idea-validator/model-import:/models/model.gguf
+Set-Content -Path .\Modelfile -Value 'FROM /models/model.gguf'
+kubectl cp .\Modelfile idea-validator/model-import:/models/Modelfile
 kubectl delete pod model-import -n idea-validator
 kubectl apply -k k8s/overlays/local
+kubectl exec -n idea-validator deploy/scorer -c ollama -- ollama create phase8-scorer -f /models/Modelfile
 ```
 
-If the model is not loaded, M10 falls back to the hosted model and logs each fallback.
+Ollama needs a model registered in its local store before M10 can score. For Compose, run `docker compose --profile app up -d ollama`, then `docker compose --profile app exec ollama ollama pull qwen2.5:1.5b-instruct`. The model remains in the `ollama_models` volume. Kubernetes uses the imported `phase8-scorer` model name configured in `rubric-versions`. The cluster's restricted egress means model weights must be imported; it cannot pull them itself. If Ollama or the named model is unavailable, M10 tries the hosted M5 path and logs the fallback. The local model needs enough free RAM and disk; the current small one-node acceptance cluster is insufficient for the full scorer workload.
 
-Run the checked-set comparison with `BASE_SCORER_URL` and `TUNED_SCORER_URL` set to local llama-server endpoints, plus M5 configured for the hosted model:
+Run the checked-set comparison with `BASE_SCORER_URL` and `TUNED_SCORER_URL` set to Ollama endpoints, `BASE_SCORER_MODEL` and `TUNED_SCORER_MODEL` set to their registered model names, plus M5 configured for the hosted model:
 
 ```bash
 python jobs/evaluation/compare_models.py --test jobs/finetune/data/test.jsonl --failure-note "Explain this measured case using its evidence and rubric."
@@ -344,7 +353,7 @@ ruff check . ; mypy services libs
 
 - **Verdict Engine tests** cover every gate (pass and fail), gate order, each threshold edge (69.99 / 70.00, 49.99 / 50.00, floor 1.5), confidence, the challenge cap, the 14 sensitivity runs, what-if, determinism, abstained-dimension handling and the worked example.
 - **Behaviour tests** replay recorded model responses (no live model): invalid JSON from a scorer, a tool timeout, an empty source and a poisoned page.
-- **Evaluation harness** (`jobs/evaluation/`) runs the system over `eval/labelled/` and writes agreement, a confusion matrix and behaviour checks to `eval/results/`. It runs as a Kubernetes Job and nightly in Jenkins, compared with `eval/baseline.json`.
+- **M11 evaluation runner** (`jobs/evaluation/`) sends team-labelled score cases to the verdict API, reports accuracy/confusion counts, and fails if accuracy drops below the mounted baseline tolerance. Kubernetes/Jenkins wiring is checked in; reviewed cases and the baseline ConfigMaps must be supplied before it can run green. This does not replace the broader M13 behavior suite.
 - **Leakage guard:** `python scripts\check_leakage.py` fails if any labelled idea appears in the fine-tuning training set.
 
 ---
@@ -421,7 +430,7 @@ Every workload has liveness and readiness probes, runs as non-root with a pinned
 | M7 | `analyst` | 8107 | `analyst:8000` |
 | M8 | `ideation` | 8108 | `ideation:8000` |
 | M9 | `validators` | 8109 | `validators:8000` |
-| M10 | `scorer` (+ `llama-server` sidecar) | 8110 | `scorer:8000` |
+| M10 | `scorer` (+ `ollama` sidecar) | 8110 | `scorer:8000` |
 | M11 | `verdict` | 8111 | `verdict:8000` |
 | M12 | `critic` | 8112 | `critic:8000` |
 | M13 | `agentops` | 8113 | `agentops:8000` |
@@ -479,3 +488,5 @@ Both members commit code, review each other's pull requests and can explain the 
 - The fine-tuned scorer aims to be cheaper, faster and more consistent than a hosted model, not smarter. See the comparison table and the case where it did not help in the report.
 - Jenkins runs as root with the host Docker socket, a lab convenience for a single laptop.
 - The system is sized for a development laptop (k3d, CPU-only model serving).
+- Phase 9 is in progress on `feat/phase-9-discover-challenge-whatif`: signed-in Discover now connects M7 gaps to M8 Ideator/Skeptic/M12 and returns cited candidates; bounded debate and selective what-if revalidation are implemented. Survivors still need a complete automatic Validate/M11 run and verdict-based ranking, and the Gap Analyst and KB clone-check remain to be completed. Do not present Phase 9 as complete until these acceptance items pass.
+- Dockerfiles, Compose, k3d manifests, CI image builds, Jenkins deployment, a gateway HPA and a nightly M11 Job are checked in. Runtime acceptance is pending: no Docker/Kubernetes services were started for this pass, there is no cluster/NetworkPolicy/rollout evidence, and the evaluation Job requires team-reviewed label and baseline ConfigMaps before it can pass.
