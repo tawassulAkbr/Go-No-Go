@@ -5,7 +5,7 @@ from fastapi.responses import Response
 from platform_stub.app import DemoRequest, DemoResult
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import ValidationError
-from tracing import trace_step
+from tracing import instrument_fastapi, record_trace, trace_step
 
 from contracts.verdict import Verdict, WhatIf
 
@@ -49,7 +49,19 @@ def metrics() -> Response:
 async def verdict(request: EvaluationInput) -> Verdict:
     config = current_config()
     with trace_step(request.run_id, "verdict", "decide"):
-        return decide(request, config)
+        result = decide(request, config)
+    record_trace(
+        {
+            "run_id": request.run_id,
+            "agent": "verdict",
+            "kind": "decision",
+            "step": "verdict",
+            "input": {"idea_id": request.idea_id, "version": request.version},
+            "output": result.model_dump(mode="json"),
+            "latency_ms": 0,
+        }
+    )
+    return result
 
 
 @app.post("/whatif", response_model=WhatIf | None)
@@ -69,3 +81,6 @@ def demo_verdict(request: DemoRequest) -> DemoResult:
             idea=request.idea,
             run_id=request.run_id or "unknown",
         )
+
+
+instrument_fastapi(app, "verdict")

@@ -1,0 +1,44 @@
+# Samples=30 IntervalSeconds=10 Namespace=idea-validator selector=critical-validate
+# sample=1 timestamp=2026-12-03T11:09:49.5394035Z
+critic-64f4648fff-fz7kj   critic     5m      40Mi
+kb-754ff5bc6f-f7cq6       kb         6m      1987Mi
+postgres-0                postgres   56m     44Mi
+scorer-7c684bc9cc-j92lp   ollama     2810m   1476Mi
+scorer-7c684bc9cc-j92lp   scorer     12m     42Mi
+tools-8569675d97-hnq56    tools      4m      43Mi
+# sample=2 timestamp=2026-12-03T11:10:02.8937376Z
+critic-64f4648fff-fz7kj   critic     12m     46Mi
+kb-754ff5bc6f-f7cq6       kb         7m      1985Mi
+postgres-0                postgres   57m     38Mi
+scorer-7c684bc9cc-j92lp   ollama     2810m   1488Mi
+scorer-7c684bc9cc-j92lp   scorer     15m     43Mi
+tools-8569675d97-hnq56    tools      10m     43Mi
+# sample=3 timestamp=2026-12-03T11:10:14.7343903Z
+critic-64f4648fff-fz7kj   critic     12m     46Mi
+kb-754ff5bc6f-f7cq6       kb         9m      1985Mi
+postgres-0                postgres   90m     46Mi
+scorer-7c684bc9cc-j92lp   ollama     2590m   1473Mi
+scorer-7c684bc9cc-j92lp   scorer     15m     42Mi
+tools-8569675d97-hnq56    tools      10m     44Mi
+# sample=4 timestamp=2026-12-03T11:10:25.7176647Z
+critic-64f4648fff-fz7kj   critic     6m      41Mi
+kb-754ff5bc6f-f7cq6       kb         5m      1985Mi
+postgres-0                postgres   55m     49Mi
+scorer-7c684bc9cc-j92lp   ollama     2878m   1485Mi
+scorer-7c684bc9cc-j92lp   scorer     15m     42Mi
+tools-8569675d97-hnq56    tools      5m      43Mi
+# sample=5 timestamp=2026-12-03T11:10:36.5373211Z
+critic-64f4648fff-fz7kj   critic     6m      41Mi
+kb-754ff5bc6f-f7cq6       kb         5m      1985Mi
+postgres-0                postgres   55m     49Mi
+scorer-7c684bc9cc-j92lp   ollama     2878m   1485Mi
+scorer-7c684bc9cc-j92lp   scorer     15m     42Mi
+tools-8569675d97-hnq56    tools      5m      43Mi
+# sample=6 timestamp=2026-12-03T11:10:47.2660899Z
+critic-64f4648fff-fz7kj   critic     7m      44Mi
+kb-754ff5bc6f-f7cq6       kb         5m      1985Mi
+postgres-0                postgres   57m     43Mi
+scorer-7c684bc9cc-j92lp   ollama     2810m   1493Mi
+scorer-7c684bc9cc-j92lp   scorer     11m     43Mi
+tools-8569675d97-hnq56    tools      5m      43Mi
+# sample=7 timestamp=2026-12-03T11:10:58.0811602Z

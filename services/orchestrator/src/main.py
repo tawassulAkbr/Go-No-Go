@@ -3,6 +3,8 @@
 import asyncio
 import json
 import os
+import re
+from datetime import datetime, timezone
 from enum import StrEnum
 from tenacity import (
     AsyncRetrying,
@@ -79,7 +81,13 @@ def move(s, target):
 
 
 async def event(s, name, data):
-    with trace_step(s["run_id"], "orchestrator", name):
+    with trace_step(
+        s["run_id"],
+        "orchestrator",
+        name,
+        input={"event": name},
+        output={"data": data, "budget": s.get("budget", {})},
+    ):
         key = f"run:{s['run_id']}:events"
         await redis.xadd(key, {"event": name, "data": json.dumps(data)}, maxlen=1000)
         await redis.expire(key, 86400)
@@ -90,7 +98,7 @@ async def persist(s):
         S.WAIT_USER: "needs_answer",
         S.WAIT_APPROVAL: "needs_approval",
         S.CARD: "done",
-        S.STOPPED: "declined",
+        S.STOPPED: s.get("state", "declined"),
     }.get(s["phase"], "running")
     await service(
         "profile",
@@ -122,13 +130,37 @@ def abstain(d, reason):
     )
 
 
+def scoring_evidence(s, group):
+    """Keep a small, source-diverse prompt while preserving retrieval order."""
+    limit = max(1, min(8, int(os.getenv("SCORER_EVIDENCE_LIMIT", "4"))))
+    by_id = {row["evidence_id"]: row for row in s["results"]}
+    ranked = [
+        by_id[eid] for eid in s.get("group_ids", {}).get(group, []) if eid in by_id
+    ]
+    selected = []
+    seen_sources = set()
+    for row in ranked:
+        if row["source"] not in seen_sources:
+            selected.append(row)
+            seen_sources.add(row["source"])
+            if len(selected) == limit:
+                return selected
+    selected_ids = {row["evidence_id"] for row in selected}
+    for row in ranked:
+        if row["evidence_id"] not in selected_ids:
+            selected.append(row)
+            if len(selected) == limit:
+                break
+    return selected
+
+
 async def group_score(s, g):
     profile = s["profile"]
     payload = dict(
         group=g,
         run_id=s["run_id"],
         idea=s["idea"],
-        evidence=[e for e in s["results"] if e["evidence_id"] in s["group_ids"][g]],
+        evidence=scoring_evidence(s, g),
         rubric_version=os.getenv("RUBRIC_VERSION", "v1"),
         profile=profile if g == "feasibility" else {},
         effort=s.get("effort") if g == "feasibility" else None,
@@ -153,6 +185,7 @@ async def group_score(s, g):
             )
 
         out = None
+        scoring_unavailable = False
         try:
             async for attempt in AsyncRetrying(
                 stop=stop_after_attempt(2),
@@ -172,7 +205,7 @@ async def group_score(s, g):
                                     "attempt": attempt.retry_state.attempt_number - 1,
                                 },
                             ),
-                            timeout=75,
+                            timeout=600,
                         )
                     except (httpx.HTTPError, TimeoutError) as exc:
                         await event(
@@ -188,14 +221,22 @@ async def group_score(s, g):
         except (httpx.HTTPError, TimeoutError) as exc:
             if not retryable(exc):
                 raise
+            scoring_unavailable = True
     else:
         out = None
+        scoring_unavailable = False
     s["steps"][g] = {
         "hash": key,
         "output": out
         or {
             "scores": [
-                abstain(d, "No validated evidence-backed score") for d in DIMENSIONS[g]
+                abstain(
+                    d,
+                    "Scoring service unavailable; no validated evidence-backed score"
+                    if scoring_unavailable
+                    else "No validated evidence-backed score",
+                )
+                for d in DIMENSIONS[g]
             ],
             "gates": {},
         },
@@ -203,6 +244,38 @@ async def group_score(s, g):
 
 
 async def search(s):
+    # A reranker can rank every candidate even when the corpus has no match.
+    # Require two idea-specific terms before promoting a card into score evidence.
+    generic = {
+        "about",
+        "allows",
+        "build",
+        "create",
+        "helps",
+        "ideas",
+        "need",
+        "people",
+        "project",
+        "students",
+        "system",
+        "their",
+        "there",
+        "tools",
+        "university",
+        "users",
+        "with",
+        "would",
+    }
+    idea_terms = {
+        term
+        for term in re.findall(r"[a-z0-9]+", s["idea"].casefold())
+        if len(term) >= 4 and term not in generic
+    }
+
+    def relevant(row):
+        quote_terms = set(re.findall(r"[a-z0-9]+", row["quote"].casefold()))
+        return len(idea_terms & quote_terms) >= min(2, len(idea_terms))
+
     async def retrieve(query):
         return await service("kb", "POST", "/search", {"query": query[:500], "k": 8})
 
@@ -224,12 +297,13 @@ async def search(s):
             if isinstance(response, Exception)
             else response["evidence"]
         )
-        usable = [e for e in rows if not suspicious(e["quote"])]
-        if len(rows) > len(usable):
+        safe = [e for e in rows if not suspicious(e["quote"])]
+        usable = [e for e in safe if relevant(e)]
+        if len(rows) > len(safe):
             await event(
                 s,
                 "blocked_injection",
-                {"count": len(rows) - len(usable), "group": group},
+                {"count": len(rows) - len(safe), "group": group},
             )
         s["group_ids"][group] = [e["evidence_id"] for e in usable]
         all_rows.update({e["evidence_id"]: e for e in usable})
@@ -275,6 +349,28 @@ async def advance(s):
         p = s["phase"]
         if s["budget"]["steps"] >= LIMITS["steps_per_run"] * s["allowance"]:
             await wait_approval(s)
+            break
+        daily_key = (
+            f"budget-day:steps_per_day:{datetime.now(timezone.utc).date().isoformat()}"
+        )
+        reserved = await redis.eval(
+            "local n=tonumber(redis.call('GET',KEYS[1]) or '0'); "
+            "if n+1>tonumber(ARGV[1]) then return 0 end; "
+            "redis.call('INCR',KEYS[1]); redis.call('EXPIRE',KEYS[1],172800); return 1",
+            1,
+            daily_key,
+            LIMITS.get("steps_per_day", LIMITS["steps_per_run"] * 25),
+        )
+        if not reserved:
+            await event(
+                s,
+                "stopped_at_budget",
+                {"scope": "daily", "limit": LIMITS.get("steps_per_day")},
+            )
+            s["phase"] = S.STOPPED
+            s["stop_reason"] = "daily_step_budget_exceeded"
+            s["state"] = "budget_exceeded"
+            await persist(s)
             break
         s["budget"]["steps"] += 1
         s.setdefault("input_hashes", {})[p] = fingerprint(
@@ -336,8 +432,9 @@ async def advance(s):
                     )
                 move(s, S.SCORING)
             elif p == S.SCORING:
+                groups = s.pop("recompute_groups", list(DIMENSIONS))
                 errors = await asyncio.gather(
-                    *(group_score(s, g) for g in DIMENSIONS), return_exceptions=True
+                    *(group_score(s, g) for g in groups), return_exceptions=True
                 )
                 for error in errors:
                     if isinstance(error, BaseException):
@@ -408,7 +505,10 @@ async def advance(s):
                             )
                             statuses = {c["id"]: c["status"] for c in checked["claims"]}
                             cached.update(
-                                {claim_key(c): statuses[c["id"]] for c in pending}
+                                {
+                                    claim_key(c): statuses.get(c["id"], "not_supported")
+                                    for c in pending
+                                }
                             )
                         supported = {
                             c["id"]
@@ -432,7 +532,17 @@ async def advance(s):
                     ]
                     if "competition" not in supported:
                         s["evaluation"].pop("duplicate_product", None)
-                await event(s, "skeptic", {"accepted_objections": [], "mode": "stub"})
+                await event(
+                    s,
+                    "critic_review",
+                    {
+                        "claims_checked": len(claims),
+                        "claims_supported": sum(
+                            not score["abstained"]
+                            for score in s["evaluation"]["scores"]
+                        ),
+                    },
+                )
                 move(s, S.STABILITY)
             elif p == S.STABILITY:
                 s["verdict"] = await service(
@@ -469,7 +579,7 @@ class Start(BaseModel):
 
 
 @app.post("/validate")
-async def validate(body: Start, background: BackgroundTasks = None):
+async def validate(body: Start, background: BackgroundTasks):
     idea = (body.idea + " " + body.audience).strip()
     if not (await service("critic", "POST", "/input", {"text": idea}))["allowed"]:
         raise HTTPException(422, "Input contains model-directed instructions")
@@ -508,6 +618,26 @@ class Resume(BaseModel):
     decision: bool | None = None
 
 
+def recompute_group(answer: str) -> tuple[str, float | None]:
+    dimension = re.fullmatch(
+        r"Raise (demand_pain|competition|differentiation|feasibility|risk|learning) by \+([0-9]+(?:\.[0-9]+)?) to ([0-9]+(?:\.[0-9]+)?)",
+        answer.strip(),
+    )
+    if dimension:
+        group = next(
+            name
+            for name, outputs in DIMENSIONS.items()
+            if dimension.group(1) in outputs
+        )
+        return group, None
+    effort = re.fullmatch(r"Reduce estimated effort by ([0-9]+) hours", answer.strip())
+    if effort:
+        return "feasibility", float(effort.group(1))
+    raise HTTPException(
+        422, "Only an exact verdict-engine what-if proposal can be applied"
+    )
+
+
 @app.post("/runs/{rid}/{action}")
 async def resume(rid: str, action: str, body: Resume):
     async with redis.lock("workflow:" + rid, timeout=900, blocking_timeout=2):
@@ -515,7 +645,9 @@ async def resume(rid: str, action: str, body: Resume):
         if row["user_id"] != body.user_id or row["mode"] != "validate":
             raise HTTPException(404, "Run unavailable")
         s = row["state_json"]
-        if action == "answer" and s["phase"] == S.WAIT_USER:
+        if action == "continue" and s["phase"] in ACTIVE:
+            pass
+        elif action == "answer" and s["phase"] == S.WAIT_USER:
             import re
 
             match = re.fullmatch(
@@ -541,23 +673,34 @@ async def resume(rid: str, action: str, body: Resume):
                 "profile", "GET", f"/users/{body.user_id}/profile"
             )
             if body.answer.strip():
+                group, effort_reduction = recompute_group(body.answer)
                 if not (
                     await service("critic", "POST", "/input", {"text": body.answer})
                 )["allowed"]:
                     raise HTTPException(422, "Unsafe proposed change")
                 s["run_id"] = str(uuid4())
-                s["idea"] = (s["idea"] + " " + body.answer).strip()
+                if effort_reduction is None:
+                    s["idea"] = (s["idea"] + " " + body.answer).strip()
+                else:
+                    s["effort"] = max(
+                        1, int(s.get("effort") or 24) - int(effort_reduction)
+                    )
                 version = await service(
                     "profile",
                     "POST",
                     f"/users/{body.user_id}/ideas/{s['idea_id']}/versions",
-                    {"description": s["idea"], "run_id": s["run_id"]},
+                    {
+                        "name": s["idea"][:120],
+                        "description": s["idea"],
+                        "run_id": s["run_id"],
+                    },
                 )
                 s.update(
                     version=version["version"],
-                    phase=S.EVIDENCE,
+                    phase=S.SCORING,
                     budget={"steps": 0},
                     allowance=1,
+                    recompute_groups=[group],
                 )
             else:
                 s["phase"] = S.SCORING

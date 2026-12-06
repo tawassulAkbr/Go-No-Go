@@ -17,9 +17,7 @@ fakeredis[lua]==2.41.0
 qdrant-client==1.12.1
 rank-bm25==0.2.2
 numpy==2.2.6
-<<<<<<< HEAD
+matplotlib>=3.9,<4
+openpyxl==3.1.5
 -e libs/llm
 -r services/orchestrator/requirements.txt
-=======
-openpyxl==3.1.5
->>>>>>> 4dfe366 (feat(retrieval): provide guided Excel review workbook)

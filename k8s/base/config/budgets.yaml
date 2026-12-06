@@ -1,0 +1,13 @@
+{
+  "pages_per_run": 80,
+  "pages_per_day": 2000,
+  "requests_per_second": 1,
+  "burst": 4,
+  "max_bytes": 2097152,
+  "llm_tokens_per_run": 32000,
+  "llm_tokens_per_day": 320000,
+  "cost_micro_per_run": 100000,
+  "cost_micro_per_day": 1000000,
+  "steps_per_run": 20,
+  "steps_per_day": 500
+}

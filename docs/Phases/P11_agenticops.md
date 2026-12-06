@@ -22,9 +22,17 @@ Optional Grafana: `helm repo add prometheus-community https://prometheus-communi
 3. **Budgets [G]:** `config/budgets.yaml` (tokens, pages, steps, cost per run; per-run and per-day); enforcement in **M3 and M5** (P4/P7); M13 shows spend versus cap and counts "stopped at budget" and "asked user".
 4. **Prompt and rubric registry [G]:** list every file in `prompts/` and `rubrics/` with version + hash; each verdict stores the versions used; a CI check fails if a rubric/prompt file changed but its version did not, and a new version requires a new evaluation result in `eval/results/`.
 5. **Evaluation harness (`jobs/evaluation/run_eval.py`):** run the system over `eval/labelled/*.jsonl` (labels built in P12; until then use a small fixture set in `eval/fixtures/` so the harness and the Jenkins eval job already work before week 9); compute **agreement**, **confusion matrix**, and **behaviour checks**: tools used, evidence cited on every score, budget kept, **injection resisted** (poisoned fixtures). Writes `eval/results/<timestamp>.json`.
-   - **Kubernetes Job** `k8s/eval-job.yaml`; **Jenkins nightly** applies it and `scripts/check_eval.sh` compares with `eval/baseline.json`, exits non-zero if worse than tolerance.
+   - **Kubernetes Job** `k8s/base/evaluation-job.yaml`; **Jenkins nightly** applies it and the evaluator compares checked M11 verdicts against the accuracy in `eval-baseline`, exiting non-zero on regression.
 6. **Drift reports [G]:** after each ingestion job → `drift/<date>.json` + dashboard page: **data freshness** (age of newest cards per source), **niche coverage** (cards per niche vs previous run), **shift in verdict distribution** (e.g. total-variation distance vs baseline window).
 7. **Dashboard [G]:** cost per verdict · latency per agent · cache hit rate · fallbacks · approvals · blocked injections (from `/metrics` of all services via `prometheus-client`, plus the trace store).
 8. **Behaviour tests (recorded responses, no live model) [G]:** invalid JSON from a scorer · tool timeout · empty source · poisoned page. Run in CI.
 
 **Screenshots:** a trace, the dashboard, a drift report. **Decision record #3** (e.g. *All LLM calls go through M5* or *Sensitivity moves the least-confident score*).
+
+## Implementation notes
+
+- `jobs/evaluation/run_eval.py` runs deterministic fixture cases when both reviewed label ConfigMaps are absent. Supplying only one of `eval-labels` and `eval-baseline` fails closed. In either mode, the evaluator checks the M11 accuracy baseline, required trace tools, evidence, budget usage, and recorded behavior cases.
+- The first registry commit records the current prompt and rubric hashes as the baseline. Later artifact versions require a passing evaluation result before they can be merged.
+- The Kubernetes Job writes timestamped result JSON to the `eval-results` PVC. Jenkins timer-triggered runs execute that Job; ordinary poll/SCM runs retain build, push, deploy and smoke stages.
+- Runtime screenshots and a measured team-label baseline still require a deployed cluster and member-reviewed labels. Do not interpret the checked-in one-case fixture baseline as a team accuracy claim.
+- Replay needs an explicit workflow command to execute against the recorded LLM and tool responses; see [Decision 004](../decisions/004-agentops-replay-boundary.md).

@@ -34,19 +34,23 @@ def scoring_messages(example: dict[str, Any]) -> list[dict[str, str]]:
     ]
 
 
-async def local_call(url: str, messages: list[dict[str, str]]) -> tuple[str, float]:
+async def local_call(
+    url: str, model: str, messages: list[dict[str, str]]
+) -> tuple[str, float]:
     start = time.perf_counter()
     async with httpx.AsyncClient(timeout=60) as client:
         response = await client.post(
-            url.rstrip("/") + "/v1/chat/completions",
+            url.rstrip("/") + "/api/chat",
             json={
+                "model": model,
                 "messages": messages[:2],
-                "temperature": 0,
-                "response_format": {"type": "json_object"},
+                "stream": False,
+                "format": "json",
+                "options": {"temperature": 0},
             },
         )
         response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
+        content = response.json()["message"]["content"]
     return content, (time.perf_counter() - start) * 1000
 
 
@@ -114,6 +118,11 @@ async def compare(
         raise ValueError(
             f"comparison requires at least 60 checked test rows; found {len(examples)}"
         )
+    if {row.get("checked_by") for row in examples} != {"m1", "m2"}:
+        raise ValueError("comparison requires checked examples from both members")
+    keys = [(row.get("idea_id"), row.get("dimension")) for row in examples]
+    if len(set(keys)) != len(keys):
+        raise ValueError("comparison contains duplicate idea/dimension rows")
     model_rows: dict[str, list[dict[str, Any]]] = {
         name: [] for name in ("base", "fine_tuned", "hosted")
     }
@@ -121,11 +130,28 @@ async def compare(
     tuned_url = os.environ["TUNED_SCORER_URL"]
     for index, example in enumerate(examples):
         messages = scoring_messages(example)
-        gold = json.loads(messages[2]["content"])
+        gold = json.loads(example["messages"][2]["content"])
+        Rating.model_validate(gold)
+        if gold["score"] != example["score"]:
+            raise ValueError("human score differs from the checked chat label")
         allowed = set(example["available_evidence_ids"])
         for name, call in (
-            ("base", lambda: local_call(base_url, messages)),
-            ("fine_tuned", lambda: local_call(tuned_url, messages)),
+            (
+                "base",
+                lambda: local_call(
+                    base_url,
+                    os.getenv("BASE_SCORER_MODEL", "qwen2.5:1.5b-instruct"),
+                    messages,
+                ),
+            ),
+            (
+                "fine_tuned",
+                lambda: local_call(
+                    tuned_url,
+                    os.getenv("TUNED_SCORER_MODEL", "phase8-scorer"),
+                    messages,
+                ),
+            ),
         ):
             raw, latency = await call()
             model_rows[name].append(_record(example, gold, allowed, raw, latency, 0.0))

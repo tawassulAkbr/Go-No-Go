@@ -20,12 +20,14 @@ services:
     ports: ["127.0.0.1:8101:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
   profile:
     profiles: ["app"]
     build: { context: ., dockerfile: services/profile/Dockerfile }
     ports: ["127.0.0.1:8102:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
     command: ["sh","-c","alembic upgrade head && exec uvicorn src.main:app --host 0.0.0.0 --port 8000"]
     restart: on-failure
@@ -35,12 +37,14 @@ services:
     ports: ["127.0.0.1:8103:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
   scouts:
     profiles: ["app"]
     build: { context: ., dockerfile: services/scouts/Dockerfile }
     ports: ["127.0.0.1:8104:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
   tools:
     profiles: ["app"]
@@ -48,15 +52,29 @@ services:
     ports: ["127.0.0.1:8105:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
       LLM_API_KEY: ${LLM_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      XAI_API_KEY: ${XAI_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434/v1}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b-instruct}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      LLM_MODEL: ${LLM_MODEL:-}
       LLM_INPUT_USD_PER_MILLION: ${LLM_INPUT_USD_PER_MILLION:-}
       LLM_OUTPUT_USD_PER_MILLION: ${LLM_OUTPUT_USD_PER_MILLION:-}
+      XAI_MODEL: ${XAI_MODEL:-grok-4.7}
+      OPENAI_INPUT_USD_PER_MILLION: ${OPENAI_INPUT_USD_PER_MILLION:-}
+      OPENAI_OUTPUT_USD_PER_MILLION: ${OPENAI_OUTPUT_USD_PER_MILLION:-}
+      XAI_INPUT_USD_PER_MILLION: ${XAI_INPUT_USD_PER_MILLION:-}
+      XAI_OUTPUT_USD_PER_MILLION: ${XAI_OUTPUT_USD_PER_MILLION:-}
+      LLM_PROVIDER_ORDER: ${LLM_PROVIDER_ORDER:-ollama,openai,xai}
   kb:
     profiles: ["app"]
     build: { context: ., dockerfile: services/kb/Dockerfile }
     ports: ["127.0.0.1:8106:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       QDRANT_URL: http://qdrant:6333
   analyst:
@@ -65,44 +83,71 @@ services:
     ports: ["127.0.0.1:8107:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+  ideation:
+    profiles: ["app"]
+    build: { context: ., dockerfile: services/ideation/Dockerfile }
+    ports: ["127.0.0.1:8108:8000"]
+    environment:
+      TOOLS_URL: http://tools:8000
+      TRACE_URL: http://agentops:8000/trace
+      CRITIC_URL: http://critic:8000
+      KB_URL: http://kb:8000
+  agentops:
+    profiles: ["app"]
+    build: { context: ., dockerfile: services/agentops/Dockerfile }
+    ports: ["127.0.0.1:8113:8000"]
+    environment:
+      REDIS_URL: redis://redis:6379
+      AGENTOPS_DATA_DIR: /data/agentops
+    volumes:
+      - agentops_data:/data
   validators:
     profiles: ["app"]
     build: { context: ., dockerfile: services/validators/Dockerfile }
     ports: ["127.0.0.1:8109:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
       SCORER_URL: http://scorer:8000
-  llama-server:
+  ollama:
     profiles: ["app"]
-    image: ghcr.io/ggml-org/llama.cpp:server-b12760
-    command: ["-m", "/models/model.gguf", "--alias", "phase8-scorer", "--host", "0.0.0.0", "--port", "8080", "--ctx-size", "2048", "--parallel", "1"]
-    volumes: ["./models:/models:ro"]
+    image: ollama/ollama:0.12.6
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+    volumes: ["ollama_models:/root/.ollama"]
   scorer:
     profiles: ["app"]
     build: { context: ., dockerfile: services/scorer/Dockerfile }
     ports: ["127.0.0.1:8110:8000"]
     environment:
-      LLAMA_SERVER_URL: http://llama-server:8080
+      OLLAMA_URL: http://ollama:11434
+      TRACE_URL: http://agentops:8000/trace
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b-instruct}
       TOOLS_URL: http://tools:8000
-    depends_on: [llama-server, tools]
+    depends_on: [ollama, tools]
   verdict:
     profiles: ["app"]
     build: { context: ., dockerfile: services/verdict/Dockerfile }
     ports: ["127.0.0.1:8111:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
   critic:
     profiles: ["app"]
     build: { context: ., dockerfile: services/critic/Dockerfile }
     ports: ["127.0.0.1:8112:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      TRACE_URL: http://agentops:8000/trace
   ui:
     profiles: ["app"]
     build: { context: ., dockerfile: services/ui/Dockerfile }
     ports: ["127.0.0.1:5173:8080"]
     depends_on: [gateway]
 volumes:
+  agentops_data: {}
   pgdata: {}
   qdrant: {}
+  ollama_models: {}
