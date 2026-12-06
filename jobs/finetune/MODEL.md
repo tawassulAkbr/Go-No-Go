@@ -18,4 +18,4 @@ Do not report P8 as accepted until the release URL, checksum and training curve 
 Get-FileHash .\model.gguf -Algorithm SHA256
 ```
 
-The model import helper mounts the `scorer-models` PVC without internet access. See `k8s/model-import-pod.yaml` and the Phase 8 instructions in the project README.
+The model import helper mounts the `scorer-models` PVC without internet access. After the verified GGUF is copied, register it in Ollama with a Modelfile (`FROM /models/model.gguf`) and `ollama create phase8-scorer -f /models/Modelfile`. See `k8s/model-import-pod.yaml` and the Phase 8 instructions in the project README.

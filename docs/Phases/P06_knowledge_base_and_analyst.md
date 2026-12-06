@@ -39,3 +39,15 @@ Models download on first run (~100–400 MB). **Cache them into the image at bui
 6. **Tests:** known toy dataset → expected niches/trends; gap list items always carry evidence ids.
 
 **Screenshots:** retrieval comparison table (vector vs keyword vs hybrid vs +rerank), a `/search` result, niche list with trends.
+
+### Importing the team review
+
+The Excel workbook and CSV are alternative review formats. For each of the 160 candidate rows, mark Yes or No and enter the actual reviewer's name. The importer checks every query/card pair against `review_sheet_readable.csv` and refuses blanks, unknown cards and duplicate rows. Run the format you reviewed from the repository root:
+
+```powershell
+python -m eval.retrieval.import_review eval/retrieval/review_sheet.csv
+# or: python -m eval.retrieval.import_review eval/retrieval/review_sheet.xlsx
+python -m eval.retrieval.run --write-baseline
+```
+
+The current sheet has no human judgments, so the baseline and quality gate remain pending. Automated link checks and AI suggestions do not count as the two members' relevance labels.

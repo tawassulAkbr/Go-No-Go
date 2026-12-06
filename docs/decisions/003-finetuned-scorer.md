@@ -2,7 +2,7 @@
 
 **Status:** chosen architecture; measured decision pending Phase 8 evaluation.
 
-M10 serves a small QLoRA-tuned model through llama.cpp. M9 sends computed features, the active rubric, idea and retrieved evidence to M10. M10 validates the returned schema and every evidence citation, retries malformed local output once, then asks the hosted M5 model and logs a fallback. M11 remains the only verdict authority.
+M10 serves a small QLoRA-tuned model through local Ollama. M9 sends computed features, the active rubric, idea and retrieved evidence to M10. M10 validates the returned schema and every evidence citation, retries malformed local output once, then asks the hosted M5 model and logs a fallback. M11 remains the only verdict authority.
 
 The choice is consistent with the project's cost/latency goal while preserving the stronger hosted model for invalid local output. It does not assert that fine-tuning is more accurate or faster. Accept the deployment decision only after `eval/results/model_comparison.md` contains the checked-set comparison and an explained example where tuning did not help.
 

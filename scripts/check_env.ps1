@@ -36,6 +36,12 @@ $checks = [ordered]@{
     'gh' = { Invoke-Tool gh @('--version') }
     'github login' = { $null = Invoke-Tool gh @('auth', 'status', '--hostname', 'github.com'); 'Authenticated' }
     'python' = { Invoke-Tool py @('-3.12', '--version') }
+    'disk free' = {
+        $drive = [IO.DriveInfo]::new((Get-Location).Path.Substring(0, 1))
+        $freeGb = [math]::Round($drive.AvailableFreeSpace / 1GB, 1)
+        if ($freeGb -lt 40) { throw "At least 40 GB free is required for images and k3d; found $freeGb GB on $($drive.Name)." }
+        "$freeGb GB free on $($drive.Name)"
+    }
     'node' = {
         Invoke-Tool node @('-p', 'process.release.lts ? process.version : process.exit(1)')
     }
