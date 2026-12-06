@@ -14,7 +14,7 @@ deployments=(gateway ui profile orchestrator scouts tools kb analyst ideation va
 for service in "${deployments[@]}"; do
   images="$(kubectl get "deployment/${service}" -n "$namespace" \
     -o 'jsonpath={range .spec.template.spec.containers[*]}{.image}{"\n"}{end}{range .spec.template.spec.initContainers[*]}{.image}{"\n"}{end}')"
-  if ! grep -Fq "/${service}:${tag}" <<<"$images"; then
+  if ! grep -Eq "/${service}:${tag}$" <<<"$images"; then
     echo "deployment/${service} is not running release ${tag}; refusing to mark it successful." >&2
     exit 1
   fi
