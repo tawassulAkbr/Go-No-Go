@@ -1,2 +1,32 @@
-# Add the P12 labelled idea IDs here before building the fine-tuning dataset.
-# Both project members must agree on these IDs. One ID per line.
+# Reserved P12 labelled idea IDs from 30 completed live Validate runs (2026-12-09).
+# One evaluation.idea_id per line.
+5e358e20-7430-4c08-9d3e-4a49ef0f18d1
+3ba0f29d-8146-4f12-9663-9c64393aa9ea
+91fa6a66-d0c0-4580-8cb5-7a145476278d
+84037963-fc83-4254-bf1d-3cb632b3ca6e
+ba4215ac-3449-4bd6-a063-e941724a8885
+159aa87c-b7ab-472d-939b-5215fe0a32c7
+3d3d53b2-b32f-4c41-b96e-5526df092fa7
+ed06c8fd-f023-4911-a717-159432d61f4b
+f01cea54-a196-4204-b066-c79a483daf78
+20f78a39-fa81-4014-93ef-a76d4843ffd1
+45cf7f86-b879-439b-ab4e-ab8d4372cc8a
+436c2af5-868d-4384-a283-c93e4f03b152
+816e88e4-840c-4782-8f64-e4d3fce0508f
+5f9b1685-ffef-40fe-a413-5f45e86d3829
+eb149099-1c8f-4c30-b981-664abb113d2a
+36589625-423c-46d4-afb1-a9033be13b13
+c4061a08-77f9-40fb-b667-33b47a11814b
+97466861-daa2-4a00-b5e8-654117127d82
+469063e8-53b1-4325-8392-454fd0492a49
+abea9dcb-cff1-4408-b992-e46a7f2d1d24
+7edcc8dc-ec62-43c3-b389-af54de680542
+edba3ee0-2006-485e-893d-6b7b6bbe4b99
+731d8ead-16d9-4907-afc6-2a7b66a72d80
+edd84c6a-ea54-4170-b48a-a7b40dbb6ed6
+b7c2dad9-3b6f-4ef5-8c00-58925ec2a3ca
+fa59c9fd-f211-4fa4-85e5-5bfbb225fc1a
+2955dba2-934a-4163-8859-1c55c3c45b24
+defbce43-2deb-4e94-aa8a-6e2c38906ec1
+a0aad9a9-c1b5-425a-a6e8-4bedab7c043d
+3fc38fb6-774e-47f6-9241-d87383d380ad
