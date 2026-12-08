@@ -2,17 +2,6 @@
 
 **Reviewer:** Codex (AI assistant; not a project member)
 
-## Follow-up after member confirmation
-
-The member confirmed that Ayesha authored the query rewrites reviewed by
-Tawassul, and Tawassul authored the rewrites reviewed by Ayesha. The CSV now
-records those cross assignments. Two uncertain candidate URLs were replaced
-with verified project pages: the CIA Factbook Archive's maintained repository
-and the author's current Super Mail Forward article. Two more were replaced
-with the project repositories for Bloom and Noms. Eleven link judgments
-remain `Unclear`; the seven queries without a positive candidate still block
-the baseline. The review status command now works without importing Qdrant.
-
 This memo records a repository review. The current CSV has reviewer names
 entered by the project members; this memo does not independently verify who
 made each judgment or authored each query rewrite.
@@ -22,7 +11,7 @@ made each judgment or authored each query rewrite.
 I inspected `eval/retrieval/review_sheet.csv`, the per-member draft sheets,
 `eval/retrieval/REVIEW_INSTRUCTIONS.md`, and the 4 December link-check output.
 The sheet contains 20 queries and 160 candidates (eight per query). It records
-26 relevant and 134 irrelevant candidates, 143 confirmed links, 11 unclear
+26 relevant and 134 irrelevant candidates, 139 confirmed links, 15 unclear
 links, and six failed or unrelated links. The reviewer column is split evenly
 between Ayesha and Tawassul. The file is now comma-separated CSV, and three
 previously unclear links were confirmed from their current destinations.
@@ -57,11 +46,11 @@ opened by a reviewer; blocked, timed-out, or ambiguous cases should stay
 `Unclear` until resolved.
 
 **Importer status:** the importer still cannot build a verified baseline.
-Eleven link answers remain `Unclear`, and seven queries have no positive
-candidate. The CSV now records the member-confirmed query authors. The
-importer requires Yes/No link answers and at least one relevant candidate per
-query. Its status command works without `qdrant_client`; the full retrieval
-benchmark still requires that package. No baseline is claimed.
+Fifteen link answers remain `Unclear`, seven queries have no positive
+candidate, and the CSV has no `query_author` column. The importer requires
+Yes/No link answers, at least one relevant candidate per query, and a query
+author for each rewrite. It also could not be executed in this environment
+because `qdrant_client` is missing. No baseline is claimed.
 
 ## Other review and acceptance gates
 
@@ -83,12 +72,14 @@ benchmark still requires that package. No baseline is claimed.
   reviewer; all 20 queries have eight candidate rows and consistent rewrites.
 - Read the current review instructions, Phase 8/12/13 plans, decision records,
   project handoff, and review-and-run evidence.
-- The review status command now runs without Qdrant. No verified importer or
-  baseline result is claimed while links and candidate coverage remain open.
+- The review importer could not run in this environment because its Python
+  dependencies are unavailable (`qdrant_client` is missing). No
+  importer or baseline result is claimed.
 
 ## Scope boundary
 
-This memo records Codex's review and the member-confirmed cross-author
-assignment. It does not fill `checked_by`, independent verdict sheets,
-adjudication, contribution signatures, or any other field without the named
-person's decision.
+This memo records Codex's review only. It does not fill `reviewer`,
+`query_author`, `checked_by`, independent verdict sheets, adjudication,
+contribution signatures, or any other field that would assert a named person's
+judgment or participation. Those claims require the named person to supply the
+decision.
