@@ -1,0 +1,26 @@
+{
+  "status": "measured_base_vs_adapter",
+  "scope": "60 checked thin-evidence scoring rows, scores 0-2 only; not Phase 12 verdict evaluation",
+  "hosted_model": "not_measured",
+  "metrics": {
+    "base": {
+      "examples": 60,
+      "valid_examples": 0,
+      "valid_json_rate": 0.0,
+      "mae_vs_human_on_valid": null,
+      "share_within_1_point_all": 0.0,
+      "share_real_evidence_ids": 0,
+      "mean_latency_ms": 2995.5833333333335
+    },
+    "fine_tuned": {
+      "examples": 60,
+      "valid_examples": 60,
+      "valid_json_rate": 1.0,
+      "mae_vs_human_on_valid": 0.21666666666666667,
+      "share_within_1_point_all": 1.0,
+      "share_real_evidence_ids": 1.0,
+      "mean_latency_ms": 3812.185
+    }
+  },
+  "fine_tuning_not_helpful_example": null
+}

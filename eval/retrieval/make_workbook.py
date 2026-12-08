@@ -36,7 +36,7 @@ def main():
     sheet.title = "Review"
     sheet.merge_cells("A1:G1")
     sheet["A1"] = (
-        "Complete relevance, reviewer, human query, author and link status in the yellow columns."
+        f"{len(rows)} candidate rows. Complete relevance, reviewer, human query, author and link status in the yellow columns."
     )
     sheet["A1"].font = Font(bold=True, color="FFFFFF", size=14)
     sheet["A1"].fill = PatternFill("solid", fgColor="173E35")
@@ -44,7 +44,7 @@ def main():
     sheet.row_dimensions[1].height = 34
     sheet.merge_cells("A2:G2")
     sheet["A2"] = (
-        "Example: OpenFreeMap matches 'open source map hosting' = Yes; Open Logos = No. One query has eight possible results."
+        "Example: OpenFreeMap matches 'open source map hosting' = Yes; Open Logos = No. Rows with pending_ IDs need snapshot ingestion."
     )
     sheet["A2"].font = Font(color="365D4F", italic=True)
     sheet.row_dimensions[2].height = 27

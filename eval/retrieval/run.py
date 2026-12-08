@@ -36,17 +36,23 @@ def load_queries(path: Path = QUERIES) -> list[dict]:
             isinstance(name, str) and name.strip() for name in reviewers
         ):
             raise ValueError("Reviewer names must be a list")
-        if item.get("query_author") not in reviewers:
+        if (
+            not isinstance(item.get("query_author"), str)
+            or not item["query_author"].strip()
+        ):
             raise ValueError("Each query needs an attributed author")
     if len({item["query"].strip().casefold() for item in queries}) != len(queries):
         raise ValueError("Duplicate query in evaluation set")
-    if len({item["query_author"].strip().casefold() for item in queries}) < 2:
+    author_names = {item["query_author"].strip().casefold() for item in queries}
+    if len(author_names) < 2:
         raise ValueError("Both team members must author queries")
-    if (
-        len({name.strip().casefold() for item in queries for name in item["reviewers"]})
-        < 2
-    ):
+    reviewer_names = {
+        name.strip().casefold() for item in queries for name in item["reviewers"]
+    }
+    if len(reviewer_names) < 2:
         raise ValueError("Both team members must contribute relevance judgments")
+    if not author_names <= reviewer_names:
+        raise ValueError("Query authors must be project reviewers")
     return queries
 
 

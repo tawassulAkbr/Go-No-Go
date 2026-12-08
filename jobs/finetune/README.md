@@ -6,6 +6,49 @@ Both members choose the labelled verdict idea IDs and add one ID per line to `ev
 
 ## 2. Draft and review examples
 
+For a provisional, source-diverse review queue from the snapshot, run:
+
+```bash
+python3 jobs/finetune/draft_labels_direct.py --queue-only
+```
+
+This writes `review_queue.csv` with 75 cards, their source quotes, an assistant
+evidence caution, and `human_review_status=pending`. It does not assign scores
+or count as either member's review. To draft through a running local Ollama
+server, first pull `qwen2.5:1.5b-instruct`, then run:
+
+```bash
+python3 jobs/finetune/draft_labels_direct.py --provider ollama
+```
+
+The command requests six provisional rubric ratings per card in
+`annotations.jsonl` and resumes after completed cards. It keeps
+`checked: false` and `checked_by: null` until M1 and M2 review the ratings.
+Use `--ollama-url` for a non-default local endpoint. The model can help draft
+labels, but actual QLoRA training still runs on Kaggle GPU and the resulting
+GGUF is later loaded into Ollama for serving.
+
+The completed card review has a separate `scoring_review.csv` with 450 rows,
+one per card and dimension. The score, confidence, and reason fields contain
+unchecked Qwen drafts; `checked_by` remains blank. The card reviewer's name
+records source-card review only; it does not certify a dimension rating. Verify
+and correct the ratings against the six rubric files before exporting annotations.
+
+For a faster local Qwen draft from the reviewed queue, run:
+
+```bash
+.venv/bin/python jobs/finetune/qwen_fast_draft.py
+```
+
+This resumes into `annotations_draft.jsonl`, writes six unchecked ratings per
+card, sets confidence to 0.3, and limits every score to 2 because each card has
+only one source and no student profile. It is a review aid, not verified
+training data. Reviewers must correct each score and reason against the rubrics
+and add independently supported higher scores and contradictory examples where
+appropriate. Do not mark `checked` until a reviewer actually verifies a row.
+To copy new drafts into blank rows of the review sheet without overwriting
+filled scores, run `python jobs/finetune/sync_qwen_review.py`.
+
 Install the repository development environment so `libs/llm` is available, configure M5 through the local `.env`, then draft about 450 rows from 75 KB cards:
 
 ```bash

@@ -1,0 +1,25 @@
+{
+  "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "quantization": "4bit-nf4-double-quant",
+  "method": "QLoRA",
+  "lora_rank": 16,
+  "lora_alpha": 32,
+  "lora_dropout": 0.05,
+  "learning_rate": 0.0002,
+  "epochs": 3,
+  "per_device_batch_size": 1,
+  "gradient_accumulation_steps": 8,
+  "effective_batch_size": 8,
+  "max_sequence_length": 2048,
+  "seed": 2026,
+  "early_stopping_patience": 1,
+  "output_dir": "artifacts/adapter",
+  "eval_metrics": {
+    "eval_loss": 0.33416682481765747,
+    "eval_runtime": 49.9291,
+    "eval_samples_per_second": 1.202,
+    "eval_steps_per_second": 1.202,
+    "epoch": 2.0
+  },
+  "training_steps": 146
+}

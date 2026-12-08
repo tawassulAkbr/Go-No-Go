@@ -1,0 +1,28 @@
+{
+  "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "adapter_sha256": "a327d8f5c6c9e675cb75f7f198fb9415c8d88fa4b9681fc5a4ed4876b0510f6b",
+  "gguf_sha256": "d5ff6950c1d3b1dc459d4ae181a533d288da5913ec86783c8129fe787dfca0ca",
+  "gguf_bytes": 986048160,
+  "quantization": "Q4_K_M",
+  "llama_cpp_revision": "5bc3f57a4c96b5dc1e3537404643a969db190c2e",
+  "comparison": {
+    "base": {
+      "examples": 60,
+      "valid_examples": 0,
+      "valid_json_rate": 0.0,
+      "mae_vs_human_on_valid": null,
+      "share_within_1_point_all": 0.0,
+      "share_real_evidence_ids": 0,
+      "mean_latency_ms": 2995.5833333333335
+    },
+    "fine_tuned": {
+      "examples": 60,
+      "valid_examples": 60,
+      "valid_json_rate": 1.0,
+      "mae_vs_human_on_valid": 0.21666666666666667,
+      "share_within_1_point_all": 1.0,
+      "share_real_evidence_ids": 1.0,
+      "mean_latency_ms": 3812.185
+    }
+  }
+}
