@@ -10,7 +10,7 @@ An interactive multi-agent system that helps a student choose a project. It coll
 
 > **The verdict is made by code, not by a language model.** Models produce six evidence-backed scores (0–5). A deterministic, unit-tested engine (M11) applies hard gates, weights, thresholds, confidence and a sensitivity check. This is decision support, not a prediction of success.
 
-The target deployment uses Kubernetes, GitHub Actions and Jenkins. Shared contracts, service code, the deterministic Verdict Engine, a four-source data snapshot, the authenticated UI/gateway, retrieval and scorer workflows are implemented. The local k3d cluster has run all 14 application Deployments and three data StatefulSets, but the latest full Validate and ranked Discover acceptance journeys remain unverified. The [5 December submission audit](docs/evidence/submission-audit-20261205.md) separates passing source and light runtime checks from the missing reviewed labels, model evaluation, member sign-off and final submission.
+The target deployment uses Kubernetes, GitHub Actions and Jenkins. Shared contracts, all 14 application services, the deterministic Verdict Engine (100% branch coverage), a four-source 2,354-card snapshot, the authenticated UI/gateway, a verified 20-query retrieval baseline (`eval/retrieval/baseline.json`, passing CI with Reranked Recall@5 = 0.7280, MRR = 0.7338, nDCG@10 = 0.7222), and a Kaggle T4 QLoRA fine-tuned scorer (`phase8-scorer:latest`, SHA-256 verified GGUF, 100% valid JSON, 0.1667 MAE, 83.33% exact match on 60 checked test rows) are implemented and merged into `main` (PR #62, 30/30 CI checks passing). See the [8 December submission status](docs/evidence/submission-status-20261208.md) for verified results and remaining Phase 12 human labelling/tuning and member sign-off items.
 
 ---
 
@@ -443,7 +443,7 @@ Every service exposes `/health` (alive), `/ready` (can serve now) and `/metrics`
 
 ## Data collection and ethics
 
-- The phase-four snapshot contains 2,297 cards from Hacker News, crates.io and RubyGems. GitHub, Product Hunt and Reddit connectors are available subject to source permissions and credentials. See the [phase-four run instructions and verification results](docs/Phases/P04_data_foundation.md#branch-implementation-and-verification-2026-11-28).
+- The committed snapshot (`data/snapshot/cards.jsonl.gz`) contains **2,354 cards** from Hacker News, crates.io, RubyGems, and GitHub (updated 8 December 2026 via live scouts and ingestion). Product Hunt and Reddit connectors are also available subject to source permissions and credentials. See the [phase-four run instructions](docs/Phases/P04_data_foundation.md#branch-implementation-and-verification-2026-11-28) and [8 December status](docs/evidence/submission-status-20261208.md).
 - We obey `robots.txt`, apply per-domain rate limits, send a clear `User-Agent`, cache responses and back off on errors.
 - No logins and no private data. Each card keeps only a name, public text, public URL and its source; the verdict card links back to the sources.
 - Fetched text may contain instructions aimed at models. M5's sanitiser neutralises them, M12 never obeys them, and a poisoned page can never change a score or verdict.
@@ -474,7 +474,7 @@ Never run `kubectl` against a cluster you did not create. Check the context firs
 
 | | Member 1 (Data & Platform) | Member 2 (Product & Intelligence) |
 |---|---|---|
-| Name / roll no. | _fill in_ | _fill in_ |
+| Name / roll no. | Tawassul Akbar (`i243100`) | Ayesha Anjum Abbasi (`i243171`) |
 | Modules | M2, M4, M5, M6, M6i, M7, M13, M14 | M1, M3, M8, M9, M10, M10t, M11, M12 |
 
 Both members commit code, review each other's pull requests and can explain the whole system. The signed contribution table is in the report and matches `git shortlog -sn --all`.
@@ -488,5 +488,5 @@ Both members commit code, review each other's pull requests and can explain the 
 - The fine-tuned scorer aims to be cheaper, faster and more consistent than a hosted model, not smarter. See the comparison table and the case where it did not help in the report.
 - Jenkins runs as root with the host Docker socket, a lab convenience for a single laptop.
 - The system is sized for a development laptop (k3d, CPU-only model serving).
-- Phase 9 is in progress on `feat/phase-9-discover-challenge-whatif`: signed-in Discover now connects M7 gaps to M8 Ideator/Skeptic/M12 and returns cited candidates; bounded debate and selective what-if revalidation are implemented. Survivors still need a complete automatic Validate/M11 run and verdict-based ranking, and the Gap Analyst and KB clone-check remain to be completed. Do not present Phase 9 as complete until these acceptance items pass.
-- Dockerfiles, Compose, k3d manifests, CI image builds, Jenkins deployment, a gateway HPA and a nightly M11 Job are checked in. Runtime acceptance is pending: no Docker/Kubernetes services were started for this pass, there is no cluster/NetworkPolicy/rollout evidence, and the evaluation Job requires team-reviewed label and baseline ConfigMaps before it can pass.
+- **Fine-tuning scope:** The balanced QLoRA adapter (`phase8-scorer:latest`) reached 100% valid JSON and 0.1667 MAE on 60 checked thin-evidence test rows (scores 1–2), but retains majority-class bias (38.46% minority score-1 recall). Hosted fallback accounts currently lack active credits/billing.
+- **Remaining acceptance gates:** Phase 12 independent human verdict labelling (30+ ideas), held-out threshold/weight tuning (`scripts/tune.py`), before/after confusion matrices, a live 6-cited-score Validate / ranked Discover UI capture, nightly Jenkins evaluation on reviewed labels, and final member signatures remain open (tracked in [submission-status-20261208.md](docs/evidence/submission-status-20261208.md)).
