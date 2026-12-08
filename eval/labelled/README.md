@@ -9,6 +9,18 @@ This directory holds the team's independently reviewed verdict set. No case in
 the checked-in Phase 11 fixture counts as a human label. The current `ids.txt`
 is deliberately empty until both members select the evaluation ideas.
 
+`proposed_ideas.tsv` is an idea pool supplied for selection. Its "likely"
+categories are hypotheses, not verdict labels. Select ideas from it, run each
+through the app's Validate flow, and save the resulting complete evaluation
+records as `candidates.jsonl` before creating member review sheets. Only the
+real `evaluation.idea_id` values from those runs belong in `ids.txt`.
+
+`selected_ideas_for_validation.tsv` contains a reproducible selection of 30
+proposals from that pool (random seed `20261206`, with 8 likely GO, 8 likely
+NO-GO, 7 likely PIVOT, and 7 likely INSUFFICIENT_EVIDENCE). Its
+`validation_status` is `not_run` until each proposal has a real Validate run.
+The proposal row numbers are not `evaluation.idea_id` values.
+
 1. Both members select at least 30 distinct idea IDs (50 or more preferred),
    put them in `ids.txt`, and prepare one `candidates.jsonl` record per ID.
    Each record has `case_id` and a complete `evaluation` object accepted by
