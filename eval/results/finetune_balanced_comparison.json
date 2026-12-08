@@ -1,0 +1,18 @@
+{
+  "status": "measured_balanced_adapter",
+  "scope": "Same 60 checked thin-evidence test rows as first adapter; gold scores 1-2 only",
+  "examples": 60,
+  "valid_examples": 60,
+  "valid_json_rate": 1.0,
+  "mae_vs_human_on_valid": 0.16666666666666666,
+  "exact_match_rate_all": 0.8333333333333334,
+  "share_within_1_point_all": 1.0,
+  "share_real_evidence_ids": 1.0,
+  "gold_score_1_count": 13,
+  "score_1_recall": 0.38461538461538464,
+  "predicted_score_counts": {
+    "2": 53,
+    "1": 7
+  },
+  "mean_latency_ms": 3650.2366666666667
+}
