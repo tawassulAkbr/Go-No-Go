@@ -1,0 +1,19 @@
+{
+  "purpose": "experimental score-1 recall repair",
+  "source_dataset": "tawassulakbar/gono-go-finetune version 1",
+  "unique_train_rows": 390,
+  "effective_train_rows": 582,
+  "original_score_counts": {
+    "1": 96,
+    "2": 288,
+    "0": 6
+  },
+  "effective_score_counts": {
+    "2": 288,
+    "1": 288,
+    "0": 6
+  },
+  "test_rows_unchanged": true,
+  "seed": 2027,
+  "limitation": "No reviewed scores 3-5 or contradictory cases; this is not final acceptance training."
+}

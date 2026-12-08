@@ -217,9 +217,9 @@ idea + profile + six scored dimensions
 
 ## 10. Contribution table (fill in; sign at the end) [G]
 
-| Area | Member 1 (name, roll no.) | Member 2 (name, roll no.) |
+| Area | Member 1 (Tawassul Akbar, i243100) | Member 2 (Ayesha Anjum Abbasi, i243171) |
 |---|---|---|
 | Modules owned | M2, M4, M5, M6, M6i, M7, M13, M14 | M1, M3, M8, M9, M10, M10t, M11, M12 |
-| Pull requests authored / reviewed | | |
-| Approximate hours | | |
-| Signature | | |
+| Non-merge commits (`git shortlog -sn --no-merges HEAD`, 2026-12-08) | 334 | 352 |
+| Approximate hours | *Pending member entry* | *Pending member entry* |
+| Signature | *Pending member signature* | *Pending member signature* |

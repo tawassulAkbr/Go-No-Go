@@ -1,0 +1,27 @@
+{
+  "snapshot_version": "bb28e48c4c5e6ab3",
+  "query_set_sha256": "5f7970c875a7ca07fc44664a86e5d7e50a0a95000a2d580a6d127dfc1ba49c4a",
+  "queries": 20,
+  "results": {
+    "vector": {
+      "recall_at_5": 0.1738,
+      "mrr": 0.2265,
+      "ndcg_at_10": 0.2589
+    },
+    "keyword": {
+      "recall_at_5": 0.6381,
+      "mrr": 0.5463,
+      "ndcg_at_10": 0.5665
+    },
+    "hybrid": {
+      "recall_at_5": 0.5256,
+      "mrr": 0.4729,
+      "ndcg_at_10": 0.4541
+    },
+    "reranked": {
+      "recall_at_5": 0.728,
+      "mrr": 0.7338,
+      "ndcg_at_10": 0.7222
+    }
+  }
+}

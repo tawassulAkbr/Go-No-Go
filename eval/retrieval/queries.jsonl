@@ -1,20 +1,20 @@
-{"query":"offline note taking for researchers","relevant_card_ids":[],"review_status":"pending"}
-{"query":"open source map hosting","relevant_card_ids":[],"review_status":"pending"}
-{"query":"visual editor for React sites","relevant_card_ids":[],"review_status":"pending"}
-{"query":"personal budget tracking app","relevant_card_ids":[],"review_status":"pending"}
-{"query":"startup funding simulator","relevant_card_ids":[],"review_status":"pending"}
-{"query":"meme creator for social media","relevant_card_ids":[],"review_status":"pending"}
-{"query":"searchable magazine archive","relevant_card_ids":[],"review_status":"pending"}
-{"query":"debugging web requests","relevant_card_ids":[],"review_status":"pending"}
-{"query":"alternative to Goodreads books","relevant_card_ids":[],"review_status":"pending"}
-{"query":"command line developer tools","relevant_card_ids":[],"review_status":"pending"}
-{"query":"database migration for Rust","relevant_card_ids":[],"review_status":"pending"}
-{"query":"Ruby background job processing","relevant_card_ids":[],"review_status":"pending"}
-{"query":"email newsletter publishing","relevant_card_ids":[],"review_status":"pending"}
-{"query":"AI assisted code review","relevant_card_ids":[],"review_status":"pending"}
-{"query":"privacy focused analytics","relevant_card_ids":[],"review_status":"pending"}
-{"query":"calendar scheduling for teams","relevant_card_ids":[],"review_status":"pending"}
-{"query":"image compression library","relevant_card_ids":[],"review_status":"pending"}
-{"query":"authentication for web applications","relevant_card_ids":[],"review_status":"pending"}
-{"query":"local first task management","relevant_card_ids":[],"review_status":"pending"}
-{"query":"embroidery machine software","relevant_card_ids":[],"review_status":"pending"}
+{"query": "Offline note-taking tools for research work: Tools that allow researchers to write and save notes without an internet connection.", "draft_query": "offline note taking for researchers", "relevant_card_ids": ["card_d7f6cd51", "card_eb7987f2"], "review_status": "verified", "reviewers": ["Ayesha"], "query_author": "Tawassul"}
+{"query": "Open-source map hosting: A service that allows users to host maps using open-source technology.", "draft_query": "open source map hosting", "relevant_card_ids": ["card_1d935bda"], "review_status": "verified", "reviewers": ["Tawassul"], "query_author": "Ayesha"}
+{"query": "Visual page editor for React websites: A tool that lets users visually design and edit React websites.", "draft_query": "visual editor for React sites", "relevant_card_ids": ["card_7d144dd2"], "review_status": "verified", "reviewers": ["Ayesha"], "query_author": "Tawassul"}
+{"query": "Personal budget tracking app: An app that helps people manage and track their household expenses.", "draft_query": "personal budget tracking app", "relevant_card_ids": ["card_418f7f2d"], "review_status": "verified", "reviewers": ["Tawassul"], "query_author": "Ayesha"}
+{"query": "Startup fundraising simulator: A tool that shows how startup funding and ownership shares can change.", "draft_query": "startup funding simulator", "relevant_card_ids": ["card_38e73cea"], "review_status": "verified", "reviewers": ["Tawassul"], "query_author": "Ayesha"}
+{"query": "Meme creator for social media: A tool for making memes to share on social media.", "draft_query": "meme creator for social media", "relevant_card_ids": ["card_0004695b"], "review_status": "verified", "reviewers": ["Ayesha"], "query_author": "Tawassul"}
+{"query": "Searchable magazine archive: A digital collection of magazines that users can search and read.", "draft_query": "searchable magazine archive", "relevant_card_ids": ["card_227027a7"], "review_status": "verified", "reviewers": ["Ayesha"], "query_author": "Tawassul"}
+{"query": "Tools for debugging web requests: Tools that help developers check and understand HTTP and API requests.", "draft_query": "debugging web requests", "relevant_card_ids": ["card_3852ad24", "card_a01af5fe", "card_acc2f745"], "review_status": "verified", "reviewers": ["Tawassul"], "query_author": "Ayesha"}
+{"query": "Goodreads alternative: A website or app where users can discover books, create reading lists, and share book reviews.", "draft_query": "alternative to Goodreads books", "relevant_card_ids": ["card_85e3536c"], "review_status": "verified", "reviewers": ["Ayesha"], "query_author": "Tawassul"}
+{"query": "Command-line developer tools: Tools that developers use by typing commands into a terminal.", "draft_query": "command line developer tools", "relevant_card_ids": ["card_20628ded", "card_3e230128", "card_50510683", "card_80063a30", "card_9e213f18", "card_aa566c51", "card_e4b91a82"], "review_status": "verified", "reviewers": ["Tawassul"], "query_author": "Ayesha"}
+{"query": "Database migration tools for Rust: Tools that help developers update and manage database structures in Rust applications.", "draft_query": "database migration for Rust", "relevant_card_ids": ["card_28640d66"], "review_status": "verified", "reviewers": ["Tawassul"], "query_author": "Ayesha"}
+{"query": "Background job processing for Ruby: Tools that run tasks automatically in the background in Ruby applications.", "draft_query": "Ruby background job processing", "relevant_card_ids": ["card_5d85597f"], "review_status": "verified", "reviewers": ["Ayesha", "Tawassul"], "query_author": "Tawassul"}
+{"query": "Email newsletter publishing: A platform that helps users write and send email newsletters.", "draft_query": "email newsletter publishing", "relevant_card_ids": ["card_f62076df"], "review_status": "verified", "reviewers": ["Tawassul"], "query_author": "Ayesha"}
+{"query": "AI-assisted code review: Tools that use AI to check code and help developers find mistakes.", "draft_query": "AI assisted code review", "relevant_card_ids": ["card_7be5a095"], "review_status": "verified", "reviewers": ["Tawassul"], "query_author": "Ayesha"}
+{"query": "Privacy-focused web analytics: Tools that measure website visitors while collecting as little personal information as possible.", "draft_query": "privacy focused analytics", "relevant_card_ids": ["card_037694e7", "card_98571d4b"], "review_status": "verified", "reviewers": ["Tawassul"], "query_author": "Ayesha"}
+{"query": "Team calendar scheduling: A shared calendar that helps teams organize meetings and schedules.", "draft_query": "calendar scheduling for teams", "relevant_card_ids": ["card_316e2a38"], "review_status": "verified", "reviewers": ["Ayesha", "Tawassul"], "query_author": "Tawassul"}
+{"query": "Image compression library: Software that reduces image file sizes.", "draft_query": "image compression library", "relevant_card_ids": ["card_dacf5de0"], "review_status": "verified", "reviewers": ["Ayesha"], "query_author": "Tawassul"}
+{"query": "Authentication for web applications: Tools that help websites verify users' identities and control access.", "draft_query": "authentication for web applications", "relevant_card_ids": ["card_0f8652e5", "card_2df6b3a4", "card_55c737f0", "card_6305b54f"], "review_status": "verified", "reviewers": ["Ayesha"], "query_author": "Tawassul"}
+{"query": "Local-first task management: An app that lets individuals or teams manage tasks while keeping their data stored locally.", "draft_query": "local first task management", "relevant_card_ids": ["card_853f9605"], "review_status": "verified", "reviewers": ["Ayesha", "Tawassul"], "query_author": "Tawassul"}
+{"query": "Embroidery machine software: Software used to create designs for machine embroidery.", "draft_query": "embroidery machine software", "relevant_card_ids": ["card_c52958cc"], "review_status": "verified", "reviewers": ["Tawassul"], "query_author": "Ayesha"}
