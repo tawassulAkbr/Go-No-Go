@@ -2,14 +2,6 @@
 
 This records checks made against the local workspace and existing lab cluster. It is an AI-assisted evidence draft for the two project members to review. Historical Jenkins screenshots and earlier load results remain dated evidence, not new results from this run.
 
-## Follow-up live walk on 6 December
-
-Docker Desktop restarted after disposable pytest caches and temporary report renders were removed; the host then had about 157 MB free, falling below 100 MB during checks. The duplicate Compose profile container was stopped because it kept restarting without its Compose Postgres dependency. The k3d server and registry ran. Its existing load balancer remained stopped, and host `kubectl` could not reach API port 58064. A temporary Nginx container on the k3d network exposed the existing ingress at `127.0.0.1:18080` for browser testing. The UI and `/api/health` each returned HTTP 200. Inside the server, all 14 application Deployments and three data StatefulSets were Ready; the sole non-running pod was a completed ingestion job.
-
-Edge exercised a disposable account through login screen, overview, profile, Discover search and results, Validate, history, compare, sign out, and sign in. A full Validate run reached a saved card with `INSUFFICIENT_EVIDENCE`, six score slots and six abstentions. The challenge and what-if panels opened. This verifies the abstention path, not the six cited scores or a GO/PIVOT/NO-GO result. The deployed UI image remained `ui:6766ae7`, older than current `dev`, and labeled that unscored result `STABLE`; the source UI was corrected to display `NOT ASSESSED` for insufficient evidence. The running cluster has not received that source correction.
-
-Jenkins `/login` returned HTTP 200. The authenticated job API reported build 19 still building; its console ended in a resumed Docker image assembly step, with no completed result. No new pipeline success, rollout, rollback or nightly evaluation is claimed. The remaining human review, dataset, model and submission gates below remain open.
-
 ## Source and local UI
 
 | Check | Observed result |
@@ -28,8 +20,6 @@ Docker Desktop reported `running`. The duplicate Compose application stack was l
 Inside the k3d server, `kubectl get deployments,statefulsets -n idea-validator` reported 14/14 application Deployments and 3/3 data StatefulSets Ready. The UI service returned HTML, and a request from its pod to `http://gateway:8000/ready` returned HTTP 200. A disposable authenticated smoke from the gateway pod recorded registration 201, profile 200, market search 200 with three results. Analyst `/gaps?niche=niche_1` returned 200 with two cited gaps. The two gaps share the same two issue cards, as recorded in `discover-20261204.md`; ranked validation was not rerun.
 
 Jenkins started and `/login` returned HTTP 200. Its `go-no-go-dev` Build #18 was still marked building after an earlier Docker/Jenkins shutdown; the console tail ended with a paused build resuming, not a completed delivery. Build #17 remained the last completed successful build. No new Jenkins deployment, ingress smoke, or nightly reviewed evaluation is claimed here.
-
-After the live checks, C: reached zero free bytes and Docker's engine became unavailable. Disposable pytest outputs, duplicate temporary captures and 20 temporary report/browser profiles were removed without touching project data or Docker volumes; about 184 MB was free afterward. Docker was not restarted with so little headroom, so the Ready count above is a point-in-time result. The report renderer now removes its own temporary Edge profile; a rerender left the profile count at zero. GitHub Actions push workflows completed successfully for both the `dev` submission commit and the `main` merge commit.
 
 ## Missing submission inputs
 

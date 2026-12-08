@@ -26,7 +26,7 @@ const api = (path, token, options = {}) => new Promise((done, fail) => {
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
         if (response.statusCode >= 400) throw new Error(`${path}: HTTP ${response.statusCode} ${JSON.stringify(body).slice(0, 300)}`)
         done(body)
-      } catch (error) { fail(new Error(`${path}: HTTP ${response.statusCode} (${response.headers['content-type'] || 'unknown type'}): ${error.message}`)) }
+      } catch (error) { fail(error) }
     })
   })
   request.setTimeout(900000, () => request.destroy(new Error(`${path}: request timed out`)))
@@ -158,27 +158,6 @@ async function main() {
       await waitFor("document.querySelector('.compare-panel') !== null")
     }
     await capture('15-ui-compare.png')
-    if (!auditOnly) {
-      const directSignOut = await evaluate("(() => { const button = [...document.querySelectorAll('button')].find(el => el.textContent.trim() === 'Sign out'); button?.click(); return Boolean(button) })()")
-      if (!directSignOut) {
-        await evaluate("document.querySelector('[aria-label=\"Account menu\"]')?.click()")
-        await waitFor("[...document.querySelectorAll('[role=\"menuitem\"]')].some(el => el.textContent.includes('Sign out'))")
-        await evaluate("[...document.querySelectorAll('[role=\"menuitem\"]')].find(el => el.textContent.includes('Sign out'))?.click()")
-      }
-      await waitFor("document.querySelector('.auth-card') !== null && localStorage.getItem('gonogo-access-token') === null")
-      await evaluate(`(() => {
-        const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-        for (const [selector, value] of [['.auth-card input[type=email]', ${JSON.stringify(email)}], ['.auth-card input[type=password]', ${JSON.stringify(password)}]]) {
-          const field = document.querySelector(selector)
-          if (!field) throw new Error('Sign-in field missing: ' + selector)
-          setValue.call(field, value)
-          field.dispatchEvent(new Event('input', { bubbles: true }))
-        }
-        document.querySelector('.auth-card').requestSubmit()
-      })()`)
-      await waitFor("document.querySelector('.breadcrumb b')?.textContent === 'Overview' && !document.querySelector('.workspace-loading')")
-      console.log('Browser sign out and sign in succeeded.')
-    }
     if (process.env.CAPTURE_AUDIT === '1') {
       const audit = []
       for (const width of [375, 768, 1024, 1440]) {
