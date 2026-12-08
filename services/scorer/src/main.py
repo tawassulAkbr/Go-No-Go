@@ -169,6 +169,7 @@ async def score_group(request: ScoreRequest) -> dict[str, Any]:
             status_code=422, detail="Every evidence item needs an evidence_id"
         )
     messages = _messages(request)
+    local_messages = messages
     hosted_messages = _hosted_messages(request)
     local_error = (
         "replay mode" if os.getenv("LLM_MODE") == "replay" else "invalid model response"
@@ -181,14 +182,28 @@ async def score_group(request: ScoreRequest) -> dict[str, Any]:
         try:
             async with local_model_slot:
                 content = await _local_completion(
-                    messages, SCHEMAS[request.group].model_json_schema()
+                    local_messages, SCHEMAS[request.group].model_json_schema()
                 )
             result = _validate_content(content, request.group, request.evidence)
             break
         except httpx.TimeoutException as exc:
             local_error = type(exc).__name__
             break
-        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
+        except ValueError as exc:
+            local_error = type(exc).__name__
+            local_messages = [
+                *messages,
+                {
+                    "role": "system",
+                    "content": (
+                        "The previous response failed validation. Return the complete JSON schema again. "
+                        "Cite only supplied evidence IDs. For every rating, copy reason as an exact, "
+                        "self-contained sentence from the quote of one of its cited IDs; do not infer a claim."
+                    ),
+                },
+            ]
+            continue
+        except (httpx.HTTPError, KeyError, IndexError, TypeError) as exc:
             local_error = type(exc).__name__
             continue
 

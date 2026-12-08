@@ -30,8 +30,8 @@ The proposal row numbers are not `evaluation.idea_id` values.
 2. Generate two blank sheets with separate output paths:
 
    ```powershell
-   python scripts/phase12_labels.py template --output eval/labelled/labels_m1.csv
-   python scripts/phase12_labels.py template --output eval/labelled/labels_m2.csv
+   python -m scripts.phase12_labels template --output eval/labelled/labels_m1.csv
+   python -m scripts.phase12_labels template --output eval/labelled/labels_m2.csv
    ```
 
 3. M1 and M2 independently fill **every** verdict and a source-based rationale.
@@ -41,7 +41,7 @@ The proposal row numbers are not `evaluation.idea_id` values.
    fill a joint verdict, rationale, and `resolved_by` value `m1+m2`:
 
    ```powershell
-   python scripts/phase12_labels.py disagreements --output eval/labelled/resolutions.csv
+   python -m scripts.phase12_labels disagreements --output eval/labelled/resolutions.csv
    ```
 
 5. Export only after all disputes are resolved. The command requires at least
@@ -49,7 +49,7 @@ The proposal row numbers are not `evaluation.idea_id` values.
    both members' original decisions in the provenance file:
 
    ```powershell
-   python scripts/phase12_labels.py export --output eval/labelled/labelled.jsonl --provenance eval/labelled/provenance.json
+   python -m scripts.phase12_labels export --output eval/labelled/labelled.jsonl --provenance eval/labelled/provenance.json
    ```
 
 The commands refuse to overwrite existing sheets or results. Any changed

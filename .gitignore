@@ -24,3 +24,12 @@ data/raw/
 .codex/
 .agents/
 review-input/
+jobs/finetune/annotations.jsonl
+jobs/finetune/annotations_draft.jsonl
+jobs/finetune/review_queue.csv
+jobs/finetune/scoring_review.csv
+jobs/finetune/data/*.jsonl
+jobs/finetune/data/manifest.json
+jobs/finetune/report.md
+jobs/finetune/kaggle/upload.zip
+.local/

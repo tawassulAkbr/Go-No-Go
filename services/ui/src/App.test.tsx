@@ -36,7 +36,7 @@ async function signIn() {
 }
 
 beforeEach(() => window.localStorage.clear())
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 test('signs in through the gateway and loads a private workspace', async () => {
   const fetchMock = apiMock()
@@ -71,6 +71,46 @@ test('searches the collected public snapshot and links to the original record', 
   expect(heading).toBeTruthy()
   expect(screen.getByRole('link', { name: /original source/i }).getAttribute('href')).toBe(card.url)
   expect(fetchMock).toHaveBeenCalledWith('/api/discover', expect.objectContaining({ method: 'POST' }))
+})
+
+test('idea generation uses a curated snapshot niche and requires budget approval', async () => {
+  const fetchMock = apiMock({ 'POST /api/discover/ideas': () => json({ results: [] }) })
+  render(<App />); await signIn()
+  fireEvent.click(screen.getByRole('button', { name: /discover/i }))
+  fireEvent.change(screen.getByLabelText('Search ideas, products, and problems'), { target: { value: 'education' } })
+  const generate = screen.getByRole('button', { name: /generate ideas/i }) as HTMLButtonElement
+  expect(generate.disabled).toBe(true)
+  fireEvent.click(screen.getByRole('combobox', { name: 'Project niche' }))
+  fireEvent.click(await screen.findByRole('option', { name: 'Web / Game' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Approve model-call budget' }))
+  expect(generate.disabled).toBe(false)
+  fireEvent.click(generate)
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/discover/ideas', expect.objectContaining({ body: JSON.stringify({ niche: 'Web / Game', approve_budget: true }) })))
+})
+
+test('marks a market record saved when its evidence belongs to a saved idea', async () => {
+  const saved = { idea_id: 'private-idea-1', version: 1, body: { name: card.name, description: card.summary, evidence: [card] }, verdicts: [] }
+  const fetchMock = apiMock({
+    'GET /api/ideas': () => json([saved]),
+    'POST /api/discover': () => json({ run_id: 'run-1', state: 'done', results: [card] }),
+  })
+  render(<App />); await signIn()
+  fireEvent.click(screen.getByRole('button', { name: /discover/i }))
+  fireEvent.change(screen.getByLabelText('Search ideas, products, and problems'), { target: { value: 'study planner' } })
+  fireEvent.click(screen.getByRole('button', { name: /search snapshot/i }))
+  const save = await screen.findByRole('button', { name: 'Already saved' })
+  expect((save as HTMLButtonElement).disabled).toBe(true)
+  expect(fetchMock).not.toHaveBeenCalledWith('/api/ideas', expect.objectContaining({ method: 'POST' }))
+})
+
+test('omits sentence fragments from the displayed audience without changing source records', async () => {
+  apiMock({ 'POST /api/discover': () => json({ run_id: 'run-1', state: 'done', results: [{ ...card, customer: 'this to work' }] }) })
+  render(<App />); await signIn()
+  fireEvent.click(screen.getByRole('button', { name: /discover/i }))
+  fireEvent.change(screen.getByLabelText('Search ideas, products, and problems'), { target: { value: 'study planner' } })
+  fireEvent.click(screen.getByRole('button', { name: /search snapshot/i }))
+  await screen.findByRole('heading', { name: 'Study planner' })
+  expect(screen.queryByText('For: this to work')).toBeNull()
 })
 
 test('validates through clarification and shows the engine missing-evidence result', async () => {
@@ -110,6 +150,8 @@ test('explains why passed hard gates cannot replace unavailable dimension scores
   fireEvent.change(await screen.findByLabelText('Who will use this first?'), { target: { value: 'University students' } })
   fireEvent.click(screen.getByRole('button', { name: /continue to verdict engine/i }))
   await screen.findByText(/All six dimension scores are unavailable because the scoring service failed/i)
+  expect(screen.getByText('NOT ASSESSED')).toBeTruthy()
+  expect(screen.queryByText('STABLE')).toBeNull()
   expect(screen.getByText(/Passing the evidence, feasibility, and risk checks does not score those dimensions/i)).toBeTruthy()
   expect(screen.getByText('Restore the scoring service, then revalidate to generate cited dimension scores.')).toBeTruthy()
 })
@@ -140,7 +182,8 @@ test('sign out clears the local bearer token', async () => {
   apiMock()
   render(<App />); await signIn()
   fireEvent.click(screen.getByRole('button', { name: /profile & settings/i }))
-  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }))
   expect(window.localStorage.getItem('gonogo-access-token')).toBeNull()
   expect(screen.getByRole('button', { name: /sign in/i })).toBeTruthy()
 })
@@ -152,6 +195,34 @@ test('appearance choice persists when the user switches to dark theme', () => {
   expect(window.localStorage.getItem('gonogo-theme')).toBe('dark')
 })
 
+test('appearance settings save the chosen theme and reduced motion without changing the profile', async () => {
+  const fetchMock = apiMock()
+  render(<App />); await signIn()
+  fireEvent.click(screen.getByRole('button', { name: /profile & settings/i }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Dark' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: /reduce motion/i }))
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(document.documentElement.dataset.motion).toBe('reduce')
+  expect(window.localStorage.getItem('gonogo-theme')).toBe('dark')
+  expect(window.localStorage.getItem('gonogo-reduce-motion')).toBe('true')
+  expect(fetchMock).not.toHaveBeenCalledWith('/api/profile', expect.objectContaining({ method: 'PUT' }))
+})
+
+test('system appearance follows the device color scheme', async () => {
+  let notifyChange = () => {}
+  let dark = true
+  vi.stubGlobal('matchMedia', () => ({ get matches() { return dark }, addEventListener: (_: string, listener: () => void) => { notifyChange = listener }, removeEventListener: () => {} }))
+  apiMock()
+  render(<App />); await signIn()
+  fireEvent.click(screen.getByRole('button', { name: /profile & settings/i }))
+  fireEvent.click(screen.getByRole('radio', { name: 'System' }))
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  dark = false
+  notifyChange()
+  await waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'))
+  expect(window.localStorage.getItem('gonogo-theme')).toBe('system')
+})
+
 test('shows suggestions from the authenticated profile', async () => {
   apiMock({ 'GET /api/market/recommended': () => json({ source: 'project_snapshot', based_on: { skills: ['React'], interests: ['education'] }, results: [card] }) })
   render(<App />); await signIn()
@@ -160,9 +231,11 @@ test('shows suggestions from the authenticated profile', async () => {
   expect(await screen.findByRole('heading', { name: 'Study planner' })).toBeTruthy()
 })
 
-test('shows a visible sign out action in the workspace header', async () => {
+test('keeps one sign out action in the account menu', async () => {
   apiMock(); render(<App />); await signIn()
-  fireEvent.click(screen.getByRole('button', { name: 'Sign out of account' }))
+  expect(screen.queryByRole('button', { name: 'Sign out of account' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }))
   expect(window.localStorage.getItem('gonogo-access-token')).toBeNull()
   expect(screen.getByRole('button', { name: /sign in/i })).toBeTruthy()
 })
@@ -177,7 +250,64 @@ test('collapses and expands workspace navigation', async () => {
   expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeTruthy()
 })
 
-test('theme control has clear text without a broken glyph', () => {
+test('theme control is an accessible icon button', () => {
   render(<App />)
-  expect(screen.getByRole('button', { name: 'Switch to dark theme' }).textContent).toBe('Dark mode')
+  expect(screen.getByRole('button', { name: 'Switch to dark theme' }).querySelector('svg')).toBeTruthy()
+})
+
+test('password visibility is user controlled', () => {
+  render(<App />)
+  const password = screen.getByLabelText('Password') as HTMLInputElement
+  expect(password.type).toBe('password')
+  fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
+  expect(password.type).toBe('text')
+  fireEvent.click(screen.getByRole('button', { name: 'Hide password' }))
+  expect(password.type).toBe('password')
+})
+
+test('profile tags can be removed and saved in the existing array format', async () => {
+  const fetchMock = apiMock({ 'PUT /api/profile': body => json({ ...profile, skills: body?.skills }) })
+  render(<App />); await signIn()
+  fireEvent.click(screen.getByRole('button', { name: /profile & settings/i }))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove React' }))
+  fireEvent.change(screen.getByLabelText('Skills, comma separated'), { target: { value: 'Research' } })
+  fireEvent.keyDown(screen.getByLabelText('Skills, comma separated'), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('button', { name: /save profile/i }))
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/profile', expect.objectContaining({ body: expect.stringContaining('"skills":["Research"]') })))
+})
+
+test('pasted comma-separated skills remain separate saved tags', async () => {
+  const fetchMock = apiMock({ 'PUT /api/profile': body => json({ ...profile, skills: body?.skills }) })
+  render(<App />); await signIn()
+  fireEvent.click(screen.getByRole('button', { name: /profile & settings/i }))
+  const skills = screen.getByLabelText('Skills, comma separated')
+  fireEvent.change(skills, { target: { value: 'Python, design' } })
+  fireEvent.blur(skills)
+  fireEvent.click(screen.getByRole('button', { name: /save profile/i }))
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/profile', expect.objectContaining({ body: expect.stringContaining('"skills":["React","Python","design"]') })))
+})
+
+test('compare keeps abstained dimensions visibly unscored', async () => {
+  const first = { idea_id: 'idea-1', version: 1, body: { name: 'Study planner', description: 'Planning study sessions.' }, verdicts: [insufficient] }
+  const second = { idea_id: 'idea-2', version: 1, body: { name: 'Reading planner', description: 'Planning reading sessions.' }, verdicts: [insufficient] }
+  const fetchMock = apiMock({
+    'GET /api/ideas': () => json([first, second]),
+    'GET /api/compare': () => json({ a: first, b: second }),
+  })
+  render(<App />); await signIn()
+  fireEvent.click(screen.getByRole('button', { name: 'Compare' }))
+  fireEvent.click(screen.getByRole('button', { name: /compare ideas/i }))
+  await screen.findByRole('heading', { name: 'Reading planner' })
+  expect(screen.getAllByText('Not scored').length).toBeGreaterThan(0)
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/compare\?/), expect.anything())
+})
+
+test('history exposes column headers and cells to assistive technology', async () => {
+  const saved = { idea_id: 'idea-1', version: 1, body: { name: 'Study planner', description: 'Planning study sessions.' }, verdicts: [insufficient] }
+  apiMock({ 'GET /api/ideas': () => json([saved]) })
+  render(<App />); await signIn()
+  fireEvent.click(screen.getByTitle('History'))
+  const table = await screen.findByRole('table')
+  expect(table.querySelectorAll('[role="columnheader"]').length).toBeGreaterThanOrEqual(4)
+  expect(table.querySelectorAll('[role="cell"]').length).toBeGreaterThanOrEqual(4)
 })
