@@ -181,7 +181,11 @@ async def score_group(request: ScoreRequest) -> dict[str, Any]:
         "replay mode" if os.getenv("LLM_MODE") == "replay" else "invalid model response"
     )
     result = None
-    local_attempts = 0 if os.getenv("LLM_MODE") == "replay" else 2
+    local_attempts = (
+        0
+        if os.getenv("LLM_MODE") == "replay"
+        else max(1, int(os.getenv("SCORER_LOCAL_ATTEMPTS", "2")))
+    )
     attempts_made = 0
     for _ in range(local_attempts):
         attempts_made += 1
