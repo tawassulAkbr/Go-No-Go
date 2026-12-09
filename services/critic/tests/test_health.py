@@ -89,3 +89,21 @@ async def test_check_bounds_model_excerpt_and_keeps_exact_quote_rule(monkeypatch
     assert result["claims"][0]["status"] == "supported"
     assert len(prompts[0]["excerpts"]["e1"]) <= 700
     assert request.evidence[0].quote == full_quote
+
+
+@pytest.mark.asyncio
+async def test_critic_fast_verbatim_env_verifies_exact_quote_without_llm(monkeypatch):
+    monkeypatch.setenv("CRITIC_FAST_VERBATIM", "true")
+
+    class ShouldNotCall:
+        def __init__(self, _run_id):
+            raise AssertionError("LLMClient should not be called for exact verbatim excerpts")
+
+    monkeypatch.setattr(critic, "LLMClient", ShouldNotCall)
+    request = critic.Check.model_validate({
+        "run_id": "verbatim-fast",
+        "claims": [{"id": "c1", "text": "Users need offline archives.", "evidence_ids": ["e1"]}],
+        "evidence": [{"evidence_id": "e1", "quote": "Users need offline archives. Extra context."}],
+    })
+    result = await critic.check(request)
+    assert result["claims"][0]["status"] == "supported"
