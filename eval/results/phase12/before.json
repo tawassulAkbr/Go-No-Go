@@ -1,0 +1,46 @@
+{
+  "accuracy": 0.25,
+  "cases": 8,
+  "config_version": "w2",
+  "confusion_matrix": {
+    "GO": {
+      "GO": 0,
+      "INSUFFICIENT_EVIDENCE": 2,
+      "NO-GO": 0,
+      "PIVOT": 0
+    },
+    "INSUFFICIENT_EVIDENCE": {
+      "GO": 0,
+      "INSUFFICIENT_EVIDENCE": 2,
+      "NO-GO": 0,
+      "PIVOT": 0
+    },
+    "NO-GO": {
+      "GO": 0,
+      "INSUFFICIENT_EVIDENCE": 2,
+      "NO-GO": 0,
+      "PIVOT": 0
+    },
+    "PIVOT": {
+      "GO": 0,
+      "INSUFFICIENT_EVIDENCE": 2,
+      "NO-GO": 0,
+      "PIVOT": 0
+    }
+  },
+  "false_go_on_no_go": 0,
+  "false_go_rate": 0.0,
+  "holdout_idea_ids": [
+    "36589625-423c-46d4-afb1-a9033be13b13",
+    "3d3d53b2-b32f-4c41-b96e-5526df092fa7",
+    "469063e8-53b1-4325-8392-454fd0492a49",
+    "84037963-fc83-4254-bf1d-3cb632b3ca6e",
+    "a0aad9a9-c1b5-425a-a6e8-4bedab7c043d",
+    "eb149099-1c8f-4c30-b981-664abb113d2a",
+    "ed06c8fd-f023-4911-a717-159432d61f4b",
+    "f01cea54-a196-4204-b066-c79a483daf78"
+  ],
+  "objective": 0.25,
+  "seed": 2026,
+  "source": "phase12_offline_heldout"
+}
