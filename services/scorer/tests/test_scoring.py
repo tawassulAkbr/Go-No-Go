@@ -318,3 +318,28 @@ async def test_scorer_local_attempts_env_caps_retries(monkeypatch):
     result = await main.score_group(req)
     assert local_calls == 1
     assert result["scores"][0]["model"] == "hosted"
+
+
+@pytest.mark.asyncio
+async def test_scorer_ground_reason_env_grounds_paraphrased_local_reason(monkeypatch):
+    monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
+    monkeypatch.setenv("LLM_MODE", "hosted")
+    monkeypatch.setenv("SCORER_GROUND_REASON", "true")
+
+    async def fake_local(messages, schema):
+        return json.dumps(
+            {
+                "demand_pain": {
+                    "score": 3,
+                    "confidence": 0.7,
+                    "evidence_ids": ["card_a#c0"],
+                    "reason": "Paraphrased summary from a small local model.",
+                }
+            }
+        )
+
+    monkeypatch.setattr(main, "_local_completion", fake_local)
+    req = main.ScoreRequest(run_id="test", idea="Test idea", group="demand", evidence=EVIDENCE, features={}, profile={})
+    result = await main.score_group(req)
+    assert result["scores"][0]["score"] == 3
+    assert result["scores"][0]["reason"] == "Users report repeated delays."

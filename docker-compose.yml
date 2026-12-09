@@ -130,6 +130,7 @@ services:
       SCORER_LOCAL_ATTEMPTS: ${SCORER_LOCAL_ATTEMPTS:-1}
       SCORER_MAX_EVIDENCE: ${SCORER_MAX_EVIDENCE:-4}
       SCORER_MAX_QUOTE_CHARS: ${SCORER_MAX_QUOTE_CHARS:-280}
+      SCORER_GROUND_REASON: ${SCORER_GROUND_REASON:-true}
       TOOLS_URL: http://tools:8000
     depends_on: [ollama, tools]
   verdict:
@@ -146,6 +147,7 @@ services:
     environment:
       REDIS_URL: redis://redis:6379
       TRACE_URL: http://agentops:8000/trace
+      CRITIC_FAST_VERBATIM: ${CRITIC_FAST_VERBATIM:-true}
   ui:
     profiles: ["app"]
     build: { context: ., dockerfile: services/ui/Dockerfile }
