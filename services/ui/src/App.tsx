@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'motion/react'
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Compass, GitCompareArrows, History as HistoryIcon, LayoutDashboard, LogOut, Menu, Moon, Plus, RefreshCw, Search, Settings, ShieldCheck, Sparkles, Sun, X } from 'lucide-react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
@@ -168,6 +168,19 @@ function AppContent({ reduceAnimations, setReduceAnimations }: { reduceAnimation
     return () => { disposed = true }
   }, [signedIn, user])
 
+  const mountedRef = useRef(true)
+  const pollTimerRef = useRef<number | null>(null)
+  const pollTokenRef = useRef(0)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      pollTokenRef.current += 1
+      if (pollTimerRef.current !== null) window.clearTimeout(pollTimerRef.current)
+    }
+  }, [])
+
   function notify(message: string) { sonnerToast(message) }
   function go(next: Page) { setPage(next); setMobileNavOpen(false); if (next !== 'Validate') setValidationStep('input') }
   function handleError(error: unknown) {
@@ -238,11 +251,41 @@ function AppContent({ reduceAnimations, setReduceAnimations }: { reduceAnimation
     finally { setLoading(false) }
   }
 
+  function pollRunUntilDone(id: string) {
+    pollTokenRef.current += 1
+    const token = pollTokenRef.current
+    if (pollTimerRef.current !== null) window.clearTimeout(pollTimerRef.current)
+    let attempt = 0
+    const step = () => {
+      if (!mountedRef.current || pollTokenRef.current !== token || attempt >= 90) return
+      attempt += 1
+      pollTimerRef.current = window.setTimeout(() => {
+        if (!mountedRef.current || pollTokenRef.current !== token) return
+        void apiRequest<RunResponse>(`/runs/${encodeURIComponent(id)}`).then(async latest => {
+          if (!mountedRef.current || pollTokenRef.current !== token) return
+          if (latest.verdict || latest.state === 'done' || latest.state === 'needs_approval' || latest.state === 'declined') {
+            applyRun(latest)
+            const history = await apiRequest<JsonRecord[]>('/ideas')
+            if (mountedRef.current) setIdeas(history.map(toIdea))
+            return
+          }
+          step()
+        }).catch(() => { step() })
+      }, 4000)
+    }
+    step()
+  }
+
   async function answerClarifier() {
     if (!runId || clarifier.trim().length < 1) return
     setLoading(true); setValidationStep('running')
     try { const run = await apiRequest<RunResponse>(`/runs/${encodeURIComponent(runId)}/answer`, { method: 'POST', body: { answer: clarifier.trim() } }); applyRun(run); const history = await apiRequest<JsonRecord[]>('/ideas'); setIdeas(history.map(toIdea)) }
-    catch (error) { setValidationStep('clarify'); handleError(error) }
+    catch (error) {
+      const current = await apiRequest<RunResponse>(`/runs/${encodeURIComponent(runId)}`).catch(() => null)
+      if (current?.state === 'running') { notify('Validation is still running in the background; updating automatically.'); pollRunUntilDone(runId) }
+      else if (current?.verdict) { applyRun(current) }
+      else { setValidationStep('clarify'); handleError(error) }
+    }
     finally { setLoading(false) }
   }
 
@@ -274,6 +317,7 @@ function AppContent({ reduceAnimations, setReduceAnimations }: { reduceAnimation
     try {
       const run = await apiRequest<RunResponse>(`/runs/${encodeURIComponent(idea.runId)}`)
       if (run.verdict) applyRun(run)
+      else if (run.state === 'running') { setValidationStep('running'); watchRun(idea.runId); pollRunUntilDone(idea.runId) }
     } catch { /* History can still render the stored verdict when an event stream has expired. */ }
   }
 
