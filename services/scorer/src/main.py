@@ -134,6 +134,30 @@ async def _local_completion(
         return response.json()["message"]["content"]
 
 
+def _extract_verbatim_excerpt(quote: str) -> str:
+    bounded = str(quote)[:500].strip()
+    if not bounded:
+        return bounded
+    for sep in (". ", "! ", "? "):
+        idx = bounded.find(sep)
+        if 24 <= idx <= 240:
+            return bounded[: idx + 1].strip()
+    return bounded[:220].strip()
+
+
+def _ground_local_content(content: str, group: str, evidence: list[dict[str, Any]]) -> str:
+    parsed = SCHEMAS[group].model_validate_json(content)
+    by_id = {item["evidence_id"]: str(item.get("quote", ""))[:500] for item in evidence}
+    for dimension in DIMENSIONS[group]:
+        rating = getattr(parsed, dimension)
+        valid_ids = [eid for eid in rating.evidence_ids if eid in by_id and by_id[eid].strip()]
+        if not valid_ids:
+            continue
+        if not any(rating.reason.strip() and rating.reason.strip() in by_id[eid] for eid in valid_ids):
+            rating.reason = _extract_verbatim_excerpt(by_id[valid_ids[0]])
+    return parsed.model_dump_json()
+
+
 def _validate_content(content: str, group: str, evidence: list[dict[str, Any]]):
     parsed = SCHEMAS[group].model_validate_json(content)
     evidence_ids = {item["evidence_id"] for item in evidence}
@@ -194,6 +218,8 @@ async def score_group(request: ScoreRequest) -> dict[str, Any]:
                 content = await _local_completion(
                     local_messages, SCHEMAS[request.group].model_json_schema()
                 )
+            if os.getenv("SCORER_GROUND_REASON", "").lower() in {"1", "true", "yes"}:
+                content = _ground_local_content(content, request.group, request.evidence)
             result = _validate_content(content, request.group, request.evidence)
             break
         except httpx.TimeoutException as exc:
