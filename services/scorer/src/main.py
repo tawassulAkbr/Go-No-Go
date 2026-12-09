@@ -58,6 +58,8 @@ def _messages(request: ScoreRequest) -> list[dict[str, str]]:
         + "\nRubrics:\n"
         + "\n".join(rubrics)
     )
+    max_evidence = max(1, int(os.getenv("SCORER_MAX_EVIDENCE", "12")))
+    max_quote = max(80, int(os.getenv("SCORER_MAX_QUOTE_CHARS", "500")))
     user = json.dumps(
         {
             "idea": request.idea,
@@ -66,9 +68,9 @@ def _messages(request: ScoreRequest) -> list[dict[str, str]]:
                     "evidence_id": row["evidence_id"],
                     "card_id": row.get("card_id"),
                     "source": row.get("source"),
-                    "quote": str(row.get("quote", ""))[:500],
+                    "quote": str(row.get("quote", ""))[:max_quote],
                 }
-                for row in request.evidence
+                for row in request.evidence[:max_evidence]
             ],
             "features": request.features,
             "profile": request.profile,
