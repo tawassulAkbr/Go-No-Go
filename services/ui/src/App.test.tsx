@@ -325,3 +325,18 @@ test('opening an in-progress history idea resumes live run tracking', async () =
   fireEvent.click(await screen.findByRole('button', { name: 'Open Study planner' }))
   expect(await screen.findByText(/LIVE RUN EVENTS/i)).toBeTruthy()
 })
+
+test('clarifier timeout keeps the run in live polling mode when backend is still running', async () => {
+  apiMock({
+    'POST /api/validate': () => json({ run_id: 'run-1', state: 'needs_answer', question: 'Who will use this first?' }),
+    'POST /api/runs/run-1/answer': () => json({ detail: 'Gateway timeout' }, 504),
+    'GET /api/runs/run-1': () => json({ run_id: 'run-1', state: 'running', idea: 'Study planner', idea_id: 'idea-1', version: 1 }),
+  })
+  render(<App />); await signIn()
+  fireEvent.click(screen.getAllByRole('button', { name: /validate/i })[0])
+  fireEvent.change(screen.getByLabelText(/Your idea/), { target: { value: 'A study planner for university students.' } })
+  fireEvent.click(screen.getByRole('button', { name: /start validation/i }))
+  fireEvent.change(await screen.findByLabelText('Who will use this first?'), { target: { value: 'University students' } })
+  fireEvent.click(screen.getByRole('button', { name: /continue to verdict engine/i }))
+  expect(await screen.findByText(/LIVE RUN EVENTS/i)).toBeTruthy()
+})
