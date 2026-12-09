@@ -147,6 +147,7 @@ services:
     environment:
       REDIS_URL: redis://redis:6379
       TRACE_URL: http://agentops:8000/trace
+      CRITIC_FAST_VERBATIM: ${CRITIC_FAST_VERBATIM:-true}
   ui:
     profiles: ["app"]
     build: { context: ., dockerfile: services/ui/Dockerfile }
