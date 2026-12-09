@@ -123,7 +123,11 @@ async def _local_completion(
                 "messages": messages,
                 "stream": False,
                 "format": schema,
-                "options": {"temperature": 0},
+                "keep_alive": os.getenv("OLLAMA_KEEP_ALIVE", "10m"),
+                "options": {
+                    "temperature": 0,
+                    "num_predict": max(64, int(os.getenv("OLLAMA_MAX_TOKENS", "220"))),
+                },
             },
         )
         response.raise_for_status()
