@@ -266,3 +266,17 @@ async def test_scorer_hosted_fallback_asks_m5_to_skip_local_model(monkeypatch):
     monkeypatch.setattr(main, "LLMClient", HostedClient)
     await main._hosted_fallback([], "demand", EVIDENCE, "test")
     assert calls == [True]
+
+
+def test_local_messages_respects_evidence_and_quote_bounds(monkeypatch):
+    monkeypatch.setenv("SCORER_MAX_EVIDENCE", "2")
+    monkeypatch.setenv("SCORER_MAX_QUOTE_CHARS", "90")
+    evidence = [
+        {"evidence_id": f"card_{i}#c0", "card_id": f"card_{i}", "source": "hn", "quote": "x" * 300}
+        for i in range(5)
+    ]
+    req = main.ScoreRequest(idea="Test idea", group="demand", evidence=evidence, features={}, profile={})
+    messages = main._messages(req)
+    payload = json.loads(messages[1]["content"])
+    assert len(payload["evidence"]) == 2
+    assert all(len(row["quote"]) == 90 for row in payload["evidence"])
