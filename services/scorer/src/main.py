@@ -58,6 +58,8 @@ def _messages(request: ScoreRequest) -> list[dict[str, str]]:
         + "\nRubrics:\n"
         + "\n".join(rubrics)
     )
+    max_evidence = max(1, int(os.getenv("SCORER_MAX_EVIDENCE", "12")))
+    max_quote = max(80, int(os.getenv("SCORER_MAX_QUOTE_CHARS", "500")))
     user = json.dumps(
         {
             "idea": request.idea,
@@ -66,9 +68,9 @@ def _messages(request: ScoreRequest) -> list[dict[str, str]]:
                     "evidence_id": row["evidence_id"],
                     "card_id": row.get("card_id"),
                     "source": row.get("source"),
-                    "quote": str(row.get("quote", ""))[:500],
+                    "quote": str(row.get("quote", ""))[:max_quote],
                 }
-                for row in request.evidence
+                for row in request.evidence[:max_evidence]
             ],
             "features": request.features,
             "profile": request.profile,
@@ -121,7 +123,11 @@ async def _local_completion(
                 "messages": messages,
                 "stream": False,
                 "format": schema,
-                "options": {"temperature": 0},
+                "keep_alive": os.getenv("OLLAMA_KEEP_ALIVE", "10m"),
+                "options": {
+                    "temperature": 0,
+                    "num_predict": max(64, int(os.getenv("OLLAMA_MAX_TOKENS", "220"))),
+                },
             },
         )
         response.raise_for_status()
@@ -175,7 +181,11 @@ async def score_group(request: ScoreRequest) -> dict[str, Any]:
         "replay mode" if os.getenv("LLM_MODE") == "replay" else "invalid model response"
     )
     result = None
-    local_attempts = 0 if os.getenv("LLM_MODE") == "replay" else 2
+    local_attempts = (
+        0
+        if os.getenv("LLM_MODE") == "replay"
+        else max(1, int(os.getenv("SCORER_LOCAL_ATTEMPTS", "2")))
+    )
     attempts_made = 0
     for _ in range(local_attempts):
         attempts_made += 1

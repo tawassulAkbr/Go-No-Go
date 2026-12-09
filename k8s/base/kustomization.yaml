@@ -45,6 +45,11 @@ configMapGenerator:
   - LLM_CASSETTES=/app/tests/cassettes
   - OLLAMA_URL=http://127.0.0.1:11434
   - OLLAMA_MODEL=phase8-scorer
+  - OLLAMA_MAX_TOKENS=260
+  - OLLAMA_KEEP_ALIVE=10m
+  - SCORER_LOCAL_ATTEMPTS=1
+  - SCORER_MAX_EVIDENCE=4
+  - SCORER_MAX_QUOTE_CHARS=280
 - name: verdict-config
   files:
   - verdict.yaml=config/verdict.yaml
