@@ -124,7 +124,12 @@ services:
     environment:
       OLLAMA_URL: http://ollama:11434
       TRACE_URL: http://agentops:8000/trace
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b-instruct}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-phase8-scorer}
+      OLLAMA_MAX_TOKENS: ${OLLAMA_MAX_TOKENS:-260}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-10m}
+      SCORER_LOCAL_ATTEMPTS: ${SCORER_LOCAL_ATTEMPTS:-1}
+      SCORER_MAX_EVIDENCE: ${SCORER_MAX_EVIDENCE:-4}
+      SCORER_MAX_QUOTE_CHARS: ${SCORER_MAX_QUOTE_CHARS:-280}
       TOOLS_URL: http://tools:8000
     depends_on: [ollama, tools]
   verdict:
