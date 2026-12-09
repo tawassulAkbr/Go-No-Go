@@ -311,3 +311,17 @@ test('history exposes column headers and cells to assistive technology', async (
   expect(table.querySelectorAll('[role="columnheader"]').length).toBeGreaterThanOrEqual(4)
   expect(table.querySelectorAll('[role="cell"]').length).toBeGreaterThanOrEqual(4)
 })
+
+test('opening an in-progress history idea resumes live run tracking', async () => {
+  const inProgress = { idea_id: 'idea-1', version: 1, body: { name: 'Study planner', description: 'Planning study sessions.', run_id: 'run-1' }, verdicts: [] }
+  const runningStream = new Response('id: 1-0\nevent: agent_started\ndata: {"agent":"scorer"}\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
+  apiMock({
+    'GET /api/ideas': () => json([inProgress]),
+    'GET /api/runs/run-1': () => json({ run_id: 'run-1', state: 'running', idea: 'Study planner', idea_id: 'idea-1', version: 1 }),
+    'GET /api/runs/run-1/events': () => runningStream.clone(),
+  })
+  render(<App />); await signIn()
+  fireEvent.click(screen.getByTitle('History'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Open Study planner' }))
+  expect(await screen.findByText(/LIVE RUN EVENTS/i)).toBeTruthy()
+})
