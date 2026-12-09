@@ -1,0 +1,548 @@
+[
+  {
+    "idea_id": "5e358e20-7430-4c08-9d3e-4a49ef0f18d1",
+    "member_1": {
+      "idea_id": "5e358e20-7430-4c08-9d3e-4a49ef0f18d1",
+      "profile_id": "9de0745f-fec1-426b-a127-32fc577264f3",
+      "rationale": "Serious medical safety risk, strict health-device rules, and huge liability if the app misses a bad illness.",
+      "verdict": "NO-GO"
+    },
+    "member_2": {
+      "idea_id": "5e358e20-7430-4c08-9d3e-4a49ef0f18d1",
+      "profile_id": "9de0745f-fec1-426b-a127-32fc577264f3",
+      "rationale": "Serious medical safety risk, strict health-device rules, and huge liability if the app misses a bad illness.",
+      "verdict": "NO-GO"
+    },
+    "profile_id": "9de0745f-fec1-426b-a127-32fc577264f3",
+    "resolution": null
+  },
+  {
+    "idea_id": "3ba0f29d-8146-4f12-9663-9c64393aa9ea",
+    "member_1": {
+      "idea_id": "3ba0f29d-8146-4f12-9663-9c64393aa9ea",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Strict aviation laws against flying over crowds, high hardware costs, and major campus safety rules.",
+      "verdict": "NO-GO"
+    },
+    "member_2": {
+      "idea_id": "3ba0f29d-8146-4f12-9663-9c64393aa9ea",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Strict aviation laws against flying over crowds, high hardware costs, and major campus safety rules.",
+      "verdict": "NO-GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "91fa6a66-d0c0-4580-8cb5-7a145476278d",
+    "member_1": {
+      "idea_id": "91fa6a66-d0c0-4580-8cb5-7a145476278d",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Clear, repeatable chore before every release, light build, and easy to show maintainers directly on GitHub.",
+      "verdict": "GO"
+    },
+    "member_2": {
+      "idea_id": "91fa6a66-d0c0-4580-8cb5-7a145476278d",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Clear, repeatable chore before every release, light build, and easy to show maintainers directly on GitHub.",
+      "verdict": "GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "84037963-fc83-4254-bf1d-3cb632b3ca6e",
+    "member_1": {
+      "idea_id": "84037963-fc83-4254-bf1d-3cb632b3ca6e",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Finding clients is hard, but Upwork and Fiverr own the broad market; better to narrow down to matching student video editors with mid-sized educational YouTube channels.",
+      "verdict": "PIVOT"
+    },
+    "member_2": {
+      "idea_id": "84037963-fc83-4254-bf1d-3cb632b3ca6e",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Finding clients is hard, but Upwork and Fiverr own the broad market; better to narrow down to matching student video editors with mid-sized educational YouTube channels.",
+      "verdict": "PIVOT"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "ba4215ac-3449-4bd6-a063-e941724a8885",
+    "member_1": {
+      "idea_id": "ba4215ac-3449-4bd6-a063-e941724a8885",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Fuzzy goal with no clear proof that professionals prefer a dedicated tool over just using a regular chatbot.",
+      "verdict": "INSUFFICIENT_EVIDENCE"
+    },
+    "member_2": {
+      "idea_id": "ba4215ac-3449-4bd6-a063-e941724a8885",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Fuzzy goal with no clear proof that professionals prefer a dedicated tool over just using a regular chatbot.",
+      "verdict": "INSUFFICIENT_EVIDENCE"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "159aa87c-b7ab-472d-939b-5215fe0a32c7",
+    "member_1": {
+      "idea_id": "159aa87c-b7ab-472d-939b-5215fe0a32c7",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Multi-country tax liability, rules requiring licensed CPAs or tax lawyers for audits, and messy exchange data gaps.",
+      "verdict": "NO-GO"
+    },
+    "member_2": {
+      "idea_id": "159aa87c-b7ab-472d-939b-5215fe0a32c7",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Multi-country tax liability, rules requiring licensed CPAs or tax lawyers for audits, and messy exchange data gaps.",
+      "verdict": "NO-GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "3d3d53b2-b32f-4c41-b96e-5526df092fa7",
+    "member_1": {
+      "idea_id": "3d3d53b2-b32f-4c41-b96e-5526df092fa7",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Specific, frustrating problem that ruins episodes, simple browser audio test to build, and active podcaster forums.",
+      "verdict": "GO"
+    },
+    "member_2": {
+      "idea_id": "3d3d53b2-b32f-4c41-b96e-5526df092fa7",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Specific, frustrating problem that ruins episodes, simple browser audio test to build, and active podcaster forums.",
+      "verdict": "GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "ed06c8fd-f023-4911-a717-159432d61f4b",
+    "member_1": {
+      "idea_id": "ed06c8fd-f023-4911-a717-159432d61f4b",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Certified lab regulations (CLIA), biohazard mail shipping laws, high upfront kit costs, and medical oversight liability.",
+      "verdict": "NO-GO"
+    },
+    "member_2": {
+      "idea_id": "ed06c8fd-f023-4911-a717-159432d61f4b",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Certified lab regulations (CLIA), biohazard mail shipping laws, high upfront kit costs, and medical oversight liability.",
+      "verdict": "NO-GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "f01cea54-a196-4204-b066-c79a483daf78",
+    "member_1": {
+      "idea_id": "f01cea54-a196-4204-b066-c79a483daf78",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Vague what \"strategic insights\" means in practice, and Zoom/Teams/Otter already summarize meetings natively.",
+      "verdict": "INSUFFICIENT_EVIDENCE"
+    },
+    "member_2": {
+      "idea_id": "f01cea54-a196-4204-b066-c79a483daf78",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Vague what \"strategic insights\" means in practice, and Zoom/Teams/Otter already summarize meetings natively.",
+      "verdict": "INSUFFICIENT_EVIDENCE"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "20f78a39-fa81-4014-93ef-a76d4843ffd1",
+    "member_1": {
+      "idea_id": "20f78a39-fa81-4014-93ef-a76d4843ffd1",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Campus bus GPS feeds are often unavailable or restricted; needs pivot to pure crowdsourced check-ins.",
+      "verdict": "PIVOT"
+    },
+    "member_2": {
+      "idea_id": "20f78a39-fa81-4014-93ef-a76d4843ffd1",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "High-frequency daily frustration, clear campus boundaries, and easy to test with commuter student groups.",
+      "verdict": "GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": {
+      "idea_id": "20f78a39-fa81-4014-93ef-a76d4843ffd1",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Jointly resolved after review: High-frequency daily frustration, clear campus boundaries, and easy to test with commuter student groups.",
+      "resolved_by": "m1+m2",
+      "verdict": "GO"
+    }
+  },
+  {
+    "idea_id": "45cf7f86-b879-439b-ab4e-ab8d4372cc8a",
+    "member_1": {
+      "idea_id": "45cf7f86-b879-439b-ab4e-ab8d4372cc8a",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Selling tickets is a real need, but Eventbrite and Luma dominate; better to pivot to managing waitlists, plus-ones, and wristband check-ins for campus student society formals.",
+      "verdict": "PIVOT"
+    },
+    "member_2": {
+      "idea_id": "45cf7f86-b879-439b-ab4e-ab8d4372cc8a",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Selling tickets is a real need, but Eventbrite and Luma dominate; better to pivot to managing waitlists, plus-ones, and wristband check-ins for campus student society formals.",
+      "verdict": "PIVOT"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "436c2af5-868d-4384-a283-c93e4f03b152",
+    "member_1": {
+      "idea_id": "436c2af5-868d-4384-a283-c93e4f03b152",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Specific user, scattered high-value funding info, small database to maintain, and easy to share on academic forums.",
+      "verdict": "GO"
+    },
+    "member_2": {
+      "idea_id": "436c2af5-868d-4384-a283-c93e4f03b152",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Specific user, scattered high-value funding info, small database to maintain, and easy to share on academic forums.",
+      "verdict": "GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "816e88e4-840c-4782-8f64-e4d3fce0508f",
+    "member_1": {
+      "idea_id": "816e88e4-840c-4782-8f64-e4d3fce0508f",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Specific, annoying integration bug, lightweight CLI/CI build, and easy to verify in developer communities.",
+      "verdict": "GO"
+    },
+    "member_2": {
+      "idea_id": "816e88e4-840c-4782-8f64-e4d3fce0508f",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Specific, annoying integration bug, lightweight CLI/CI build, and easy to verify in developer communities.",
+      "verdict": "GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "5f9b1685-ffef-40fe-a413-5f45e86d3829",
+    "member_1": {
+      "idea_id": "5f9b1685-ffef-40fe-a413-5f45e86d3829",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Classroom Q&A is real, but Slido and Mentimeter own this; better to narrow down to anonymous \"I'm lost on this line\" markers during live college coding lectures.",
+      "verdict": "PIVOT"
+    },
+    "member_2": {
+      "idea_id": "5f9b1685-ffef-40fe-a413-5f45e86d3829",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Slido and Mentimeter already offer strong free tiers for classroom Q&A with minimal switching incentive.",
+      "verdict": "NO-GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": {
+      "idea_id": "5f9b1685-ffef-40fe-a413-5f45e86d3829",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Jointly resolved after review: Classroom Q&A is real, but Slido and Mentimeter own this; better to narrow down to anonymous \"I'm lost on this line\" markers during live college coding lectures.",
+      "resolved_by": "m1+m2",
+      "verdict": "PIVOT"
+    }
+  },
+  {
+    "idea_id": "eb149099-1c8f-4c30-b981-664abb113d2a",
+    "member_1": {
+      "idea_id": "eb149099-1c8f-4c30-b981-664abb113d2a",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Unclear if people can comfortably wear heavy headsets for hours a day instead of just using Slack or Zoom.",
+      "verdict": "INSUFFICIENT_EVIDENCE"
+    },
+    "member_2": {
+      "idea_id": "eb149099-1c8f-4c30-b981-664abb113d2a",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Unclear if people can comfortably wear heavy headsets for hours a day instead of just using Slack or Zoom.",
+      "verdict": "INSUFFICIENT_EVIDENCE"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "36589625-423c-46d4-afb1-a9033be13b13",
+    "member_1": {
+      "idea_id": "36589625-423c-46d4-afb1-a9033be13b13",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Prohibitive commercial auto insurance costs for drivers under 22, accident liability, and state car-sharing laws.",
+      "verdict": "NO-GO"
+    },
+    "member_2": {
+      "idea_id": "36589625-423c-46d4-afb1-a9033be13b13",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Prohibitive commercial auto insurance costs for drivers under 22, accident liability, and state car-sharing laws.",
+      "verdict": "NO-GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "c4061a08-77f9-40fb-b667-33b47a11814b",
+    "member_1": {
+      "idea_id": "c4061a08-77f9-40fb-b667-33b47a11814b",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Wasting food is annoying, but scanning every grocery item gets old fast; better to pivot to ingredient batch-number and expiration tracking for home-based cottage-food bakers.",
+      "verdict": "PIVOT"
+    },
+    "member_2": {
+      "idea_id": "c4061a08-77f9-40fb-b667-33b47a11814b",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Wasting food is annoying, but scanning every grocery item gets old fast; better to pivot to ingredient batch-number and expiration tracking for home-based cottage-food bakers.",
+      "verdict": "PIVOT"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "97466861-daa2-4a00-b5e8-654117127d82",
+    "member_1": {
+      "idea_id": "97466861-daa2-4a00-b5e8-654117127d82",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Fragmented smart-appliance APIs and utility integration make this infeasible for a student build.",
+      "verdict": "NO-GO"
+    },
+    "member_2": {
+      "idea_id": "97466861-daa2-4a00-b5e8-654117127d82",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Fragmented smart-appliance brands and unclear savings for homes on standard flat-rate electricity plans.",
+      "verdict": "INSUFFICIENT_EVIDENCE"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": {
+      "idea_id": "97466861-daa2-4a00-b5e8-654117127d82",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Jointly resolved after review: Fragmented smart-appliance brands and unclear savings for homes on standard flat-rate electricity plans.",
+      "resolved_by": "m1+m2",
+      "verdict": "INSUFFICIENT_EVIDENCE"
+    }
+  },
+  {
+    "idea_id": "469063e8-53b1-4325-8392-454fd0492a49",
+    "member_1": {
+      "idea_id": "469063e8-53b1-4325-8392-454fd0492a49",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "High-frequency campus problem, clear local user base, small build, and easy to check with campus security and student forums.",
+      "verdict": "GO"
+    },
+    "member_2": {
+      "idea_id": "469063e8-53b1-4325-8392-454fd0492a49",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "High-frequency campus problem, clear local user base, small build, and easy to check with campus security and student forums.",
+      "verdict": "GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "abea9dcb-cff1-4408-b992-e46a7f2d1d24",
+    "member_1": {
+      "idea_id": "abea9dcb-cff1-4408-b992-e46a7f2d1d24",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Specific user, hard-to-read trial eligibility criteria, free public government data, and clear non-diagnostic scope.",
+      "verdict": "GO"
+    },
+    "member_2": {
+      "idea_id": "abea9dcb-cff1-4408-b992-e46a7f2d1d24",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "ClinicalTrials.gov eligibility text is complex and health-adjacent; needs narrower non-clinical scope.",
+      "verdict": "PIVOT"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": {
+      "idea_id": "abea9dcb-cff1-4408-b992-e46a7f2d1d24",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Jointly resolved after review: Specific user, hard-to-read trial eligibility criteria, free public government data, and clear non-diagnostic scope.",
+      "resolved_by": "m1+m2",
+      "verdict": "GO"
+    }
+  },
+  {
+    "idea_id": "7edcc8dc-ec62-43c3-b389-af54de680542",
+    "member_1": {
+      "idea_id": "7edcc8dc-ec62-43c3-b389-af54de680542",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Specific, costly mistake before PCB fabrication, narrow technical build, and easy to verify in KiCad/EE forums.",
+      "verdict": "GO"
+    },
+    "member_2": {
+      "idea_id": "7edcc8dc-ec62-43c3-b389-af54de680542",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Specific, costly mistake before PCB fabrication, narrow technical build, and easy to verify in KiCad/EE forums.",
+      "verdict": "GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "edba3ee0-2006-485e-893d-6b7b6bbe4b99",
+    "member_1": {
+      "idea_id": "edba3ee0-2006-485e-893d-6b7b6bbe4b99",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Severe toxic gas and poisoning hazards (like bleach/ammonia reactions), chemical safety laws, and huge injury liability.",
+      "verdict": "NO-GO"
+    },
+    "member_2": {
+      "idea_id": "edba3ee0-2006-485e-893d-6b7b6bbe4b99",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Severe toxic gas and poisoning hazards (like bleach/ammonia reactions), chemical safety laws, and huge injury liability.",
+      "verdict": "NO-GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "731d8ead-16d9-4907-afc6-2a7b66a72d80",
+    "member_1": {
+      "idea_id": "731d8ead-16d9-4907-afc6-2a7b66a72d80",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Exam-cramming demand is real, but many schools ban selling notes under honor codes; better to pivot to professor-approved peer Anki flashcard decks vetted by top past students.",
+      "verdict": "PIVOT"
+    },
+    "member_2": {
+      "idea_id": "731d8ead-16d9-4907-afc6-2a7b66a72d80",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Exam-cramming demand is real, but many schools ban selling notes under honor codes; better to pivot to professor-approved peer Anki flashcard decks vetted by top past students.",
+      "verdict": "PIVOT"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "edd84c6a-ea54-4170-b48a-a7b40dbb6ed6",
+    "member_1": {
+      "idea_id": "edd84c6a-ea54-4170-b48a-a7b40dbb6ed6",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Extreme life-safety danger, strict clinical crisis-line standards, and catastrophic liability if the AI gives harmful advice.",
+      "verdict": "NO-GO"
+    },
+    "member_2": {
+      "idea_id": "edd84c6a-ea54-4170-b48a-a7b40dbb6ed6",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Extreme life-safety danger, strict clinical crisis-line standards, and catastrophic liability if the AI gives harmful advice.",
+      "verdict": "NO-GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "b7c2dad9-3b6f-4ef5-8c00-58925ec2a3ca",
+    "member_1": {
+      "idea_id": "b7c2dad9-3b6f-4ef5-8c00-58925ec2a3ca",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Scheduling posts is routine, but Buffer, Hootsuite, and Meta do it already; better to pivot to an automated concert and show promo-kit maker for campus music ensembles and theater groups.",
+      "verdict": "PIVOT"
+    },
+    "member_2": {
+      "idea_id": "b7c2dad9-3b6f-4ef5-8c00-58925ec2a3ca",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Scheduling posts is routine, but Buffer, Hootsuite, and Meta do it already; better to pivot to an automated concert and show promo-kit maker for campus music ensembles and theater groups.",
+      "verdict": "PIVOT"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "fa59c9fd-f211-4fa4-85e5-5bfbb225fc1a",
+    "member_1": {
+      "idea_id": "fa59c9fd-f211-4fa4-85e5-5bfbb225fc1a",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Unclear what makes readers switch away from Goodreads, StoryGraph, or Fable without a sharper niche.",
+      "verdict": "INSUFFICIENT_EVIDENCE"
+    },
+    "member_2": {
+      "idea_id": "fa59c9fd-f211-4fa4-85e5-5bfbb225fc1a",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Goodreads and StoryGraph dominate general reading streaks; needs a sharper niche audience.",
+      "verdict": "PIVOT"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": {
+      "idea_id": "fa59c9fd-f211-4fa4-85e5-5bfbb225fc1a",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Jointly resolved after review: Unclear what makes readers switch away from Goodreads, StoryGraph, or Fable without a sharper niche.",
+      "resolved_by": "m1+m2",
+      "verdict": "INSUFFICIENT_EVIDENCE"
+    }
+  },
+  {
+    "idea_id": "2955dba2-934a-4163-8859-1c55c3c45b24",
+    "member_1": {
+      "idea_id": "2955dba2-934a-4163-8859-1c55c3c45b24",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Heavy setup chore (taking photos of every piece of clothing) and unclear if users stick with it past week one.",
+      "verdict": "INSUFFICIENT_EVIDENCE"
+    },
+    "member_2": {
+      "idea_id": "2955dba2-934a-4163-8859-1c55c3c45b24",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Heavy setup chore (taking photos of every piece of clothing) and unclear if users stick with it past week one.",
+      "verdict": "INSUFFICIENT_EVIDENCE"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "defbce43-2deb-4e94-aa8a-6e2c38906ec1",
+    "member_1": {
+      "idea_id": "defbce43-2deb-4e94-aa8a-6e2c38906ec1",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Break-in and home-security liability, landlord lease rules against changing locks, and high hardware/security failure risks.",
+      "verdict": "NO-GO"
+    },
+    "member_2": {
+      "idea_id": "defbce43-2deb-4e94-aa8a-6e2c38906ec1",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Break-in and home-security liability, landlord lease rules against changing locks, and high hardware/security failure risks.",
+      "verdict": "NO-GO"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "a0aad9a9-c1b5-425a-a6e8-4bedab7c043d",
+    "member_1": {
+      "idea_id": "a0aad9a9-c1b5-425a-a6e8-4bedab7c043d",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Listening to podcasts is huge, but Spotify and Apple Podcasts own the market; better to pivot to a searchable, clip-indexed audio library of tech conference talks for commuting engineers.",
+      "verdict": "PIVOT"
+    },
+    "member_2": {
+      "idea_id": "a0aad9a9-c1b5-425a-a6e8-4bedab7c043d",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Listening to podcasts is huge, but Spotify and Apple Podcasts own the market; better to pivot to a searchable, clip-indexed audio library of tech conference talks for commuting engineers.",
+      "verdict": "PIVOT"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": null
+  },
+  {
+    "idea_id": "3fc38fb6-774e-47f6-9241-d87383d380ad",
+    "member_1": {
+      "idea_id": "3fc38fb6-774e-47f6-9241-d87383d380ad",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Academic publishers and tenure boards have no mechanism to adopt external crypto tokens.",
+      "verdict": "NO-GO"
+    },
+    "member_2": {
+      "idea_id": "3fc38fb6-774e-47f6-9241-d87383d380ad",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "No evidence tenure committees or academic publishers would ever count external crypto tokens toward promotion.",
+      "verdict": "INSUFFICIENT_EVIDENCE"
+    },
+    "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+    "resolution": {
+      "idea_id": "3fc38fb6-774e-47f6-9241-d87383d380ad",
+      "profile_id": "33de026b-8f44-4a6b-b616-cf5d2bd6ed61",
+      "rationale": "Jointly resolved after review: No evidence tenure committees or academic publishers would ever count external crypto tokens toward promotion.",
+      "resolved_by": "m1+m2",
+      "verdict": "INSUFFICIENT_EVIDENCE"
+    }
+  }
+]
