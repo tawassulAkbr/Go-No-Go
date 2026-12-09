@@ -280,3 +280,39 @@ def test_local_messages_respects_evidence_and_quote_bounds(monkeypatch):
     payload = json.loads(messages[1]["content"])
     assert len(payload["evidence"]) == 2
     assert all(len(row["quote"]) == 90 for row in payload["evidence"])
+
+
+@pytest.mark.asyncio
+async def test_scorer_local_attempts_env_caps_retries(monkeypatch):
+    monkeypatch.setenv("LLM_MODE", "hosted")
+    monkeypatch.setenv("SCORER_LOCAL_ATTEMPTS", "1")
+    local_calls = 0
+
+    async def fake_local(messages, schema):
+        nonlocal local_calls
+        local_calls += 1
+        raise ValueError("bad json")
+
+    async def fake_hosted(messages, group, evidence, run_id):
+        return {
+            "scores": [
+                {
+                    "dimension": "demand_pain",
+                    "score": 2,
+                    "confidence": 0.5,
+                    "evidence_ids": ["card_a#c0"],
+                    "reason": "Users report repeated delays.",
+                    "rubric_version": "v1",
+                    "model": "hosted",
+                    "abstained": False,
+                }
+            ],
+            "metrics": {"fallback": True, "abstain": False, "attempts": 1, "model": "hosted", "invalid_json": False},
+        }
+
+    monkeypatch.setattr(main, "_local_completion", fake_local)
+    monkeypatch.setattr(main, "_hosted_fallback", fake_hosted)
+    req = main.ScoreRequest(idea="Test idea", group="demand", evidence=EVIDENCE, features={}, profile={})
+    result = await main.score_group(req)
+    assert local_calls == 1
+    assert result["scores"][0]["model"] == "hosted"
