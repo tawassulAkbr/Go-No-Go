@@ -40,6 +40,7 @@ These images were captured from the running local services or the public merged 
 | `17-jenkins-build-success.png` | Jenkins Build #17 status page showing success on merged `dev` SHA `6766ae7`, which includes PR #35. |
 | `17-jenkins-build-console.png` | Build #17 console showing gateway and Phase 2 Smoke passed, release marker `6766ae7`, and `Finished: SUCCESS`. |
 | `43-finetune-training-curve.png` | Kaggle T4 QLoRA training and validation loss curve (`eval_loss = 0.3342` at epoch 2.0, 146 steps) for the balanced `Qwen/Qwen2.5-1.5B-Instruct` scorer adapter. |
+| `44-phase12-confusion-matrix.png` | Phase 12 held-out before/after confusion matrix (`n=8` held-out from 30 adjudicated ideas, Cohen's kappa `0.7301`, `0` false GO on NO-GO, `w2` retained without over-fitting). |
 
 Still to capture from actual results: completed Discover list, cited six-score Validate card, challenge and what-if version 2, reviewed retrieval score, real fine-tuning comparison, before/after confusion matrices, and signed contribution table. No screenshot should be made to imply a result that has not occurred.
 
