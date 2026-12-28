@@ -7,12 +7,16 @@ def profile(uid, body=None):
         return {**row["profile"], "version": row["version"]}
 
 
-def compare(uid, a, b):
-    left, right = store.history(uid, a), store.history(uid, b)
+def compare(uid, a, b, va=None, vb=None):
+    def select(idea, version):
+        return next((row for row in store.history(uid, idea)
+                     if version is None or row["version"] == version), None)
+    left, right = select(a, va), select(b, vb)
     if left and right:
-        return {"a": left[0], "b": right[0]}
+        return {"a": left, "b": right}
 
 
+reserve_scenario = store.reserve_scenario
 add_version = store.add_version
 history = store.history
 save_run = store.save_run
