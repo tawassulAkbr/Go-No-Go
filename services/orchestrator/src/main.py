@@ -14,6 +14,7 @@ from tenacity import (
 )
 from pathlib import Path
 from uuid import uuid4
+from typing import Literal
 import httpx
 from fastapi import HTTPException, BackgroundTasks
 from pydantic import BaseModel, Field
@@ -98,7 +99,7 @@ async def persist(s):
         S.WAIT_USER: "needs_answer",
         S.WAIT_APPROVAL: "needs_approval",
         S.CARD: "done",
-        S.STOPPED: s.get("state", "declined"),
+        S.STOPPED: "budget_exceeded" if s.get("stop_reason") else "declined",
     }.get(s["phase"], "running")
     await service(
         "profile",
@@ -269,12 +270,12 @@ async def search(s):
     idea_terms = {
         term
         for term in re.findall(r"[a-z0-9]+", s["idea"].casefold())
-        if len(term) >= 4 and term not in generic
+        if (len(term) >= 4 or term in {"ai", "hr", "ml", "api", "iot", "sql"}) and term not in generic
     }
 
     def relevant(row):
         quote_terms = set(re.findall(r"[a-z0-9]+", row["quote"].casefold()))
-        return len(idea_terms & quote_terms) >= min(2, len(idea_terms))
+        return bool(idea_terms) and len(idea_terms & quote_terms) >= min(2, len(idea_terms))
 
     async def retrieve(query):
         return await service("kb", "POST", "/search", {"query": query[:500], "k": 8})
@@ -345,6 +346,19 @@ async def wait_approval(s):
 
 
 async def advance(s):
+    try:
+        return await advance_steps(s)
+    except (httpx.HTTPError, TimeoutError):
+        # Preserve the last checkpoint. Never return a provisional verdict as final.
+        s.pop("verdict", None)
+        s["interrupted"] = True
+        await persist(s)
+        await event(s, "interrupted", {"workflow": "validate"})
+        return s
+
+
+async def advance_steps(s):
+    s.pop("interrupted", None)
     while s["phase"] in ACTIVE:
         p = s["phase"]
         if s["budget"]["steps"] >= LIMITS["steps_per_run"] * s["allowance"]:
@@ -369,8 +383,9 @@ async def advance(s):
             )
             s["phase"] = S.STOPPED
             s["stop_reason"] = "daily_step_budget_exceeded"
-            s["state"] = "budget_exceeded"
+            s.pop("verdict", None)
             await persist(s)
+            await event(s, "done", {"workflow": "validate", "state": s["state"]})
             break
         s["budget"]["steps"] += 1
         s.setdefault("input_hashes", {})[p] = fingerprint(
@@ -409,7 +424,7 @@ async def advance(s):
                         len({e["card_id"] for e in s["results"]}) < 3
                         or len({e["source"] for e in s["results"]}) < 2
                     ):
-                        await service(
+                        collected = await service(
                             "scouts",
                             "POST",
                             "/scout",
@@ -420,7 +435,10 @@ async def advance(s):
                                 "limit": 10,
                             },
                         )
-                        await search(s)
+                        # Scouts queue raw items. They become searchable only after ingestion.
+                        if collected.get("collected"):
+                            s["collection_pending"] = True
+                            await event(s, "collection_pending", {"collected": collected["collected"]})
                 except httpx.HTTPError as exc:
                     if (
                         isinstance(exc, httpx.HTTPStatusError)
@@ -432,13 +450,14 @@ async def advance(s):
                     )
                 move(s, S.SCORING)
             elif p == S.SCORING:
-                groups = s.pop("recompute_groups", list(DIMENSIONS))
+                groups = s.get("recompute_groups", list(DIMENSIONS))
                 errors = await asyncio.gather(
                     *(group_score(s, g) for g in groups), return_exceptions=True
                 )
                 for error in errors:
                     if isinstance(error, BaseException):
                         raise error
+                s.pop("recompute_groups", None)
                 move(s, S.FEATURES)
             elif p == S.FEATURES:
                 scores = []
@@ -459,9 +478,7 @@ async def advance(s):
                 )
                 move(s, S.VERDICT)
             elif p == S.VERDICT:
-                s["verdict"] = await service(
-                    "verdict", "POST", "/verdict", s["evaluation"]
-                )
+                await service("verdict", "POST", "/verdict", s["evaluation"])
                 move(s, S.CHALLENGE)
             elif p == S.CHALLENGE:
                 scores = s["evaluation"]["scores"]
@@ -576,6 +593,8 @@ class Start(BaseModel):
     idea: str = Field(min_length=2, max_length=2000)
     audience: str = ""
     stream: bool = False
+    goal: Literal["portfolio", "startup", "course_project"] | None = None
+    estimated_hours: int | None = Field(None, gt=0, le=10000)
 
 
 @app.post("/validate")
@@ -585,6 +604,8 @@ async def validate(body: Start, background: BackgroundTasks):
         raise HTTPException(422, "Input contains model-directed instructions")
     rid = str(uuid4())
     profile = await service("profile", "GET", f"/users/{body.user_id}/profile")
+    if body.goal:
+        profile = {**profile, "goal": body.goal}
     stored = await service(
         "profile",
         "POST",
@@ -599,6 +620,7 @@ async def validate(body: Start, background: BackgroundTasks):
         idea_id=stored["idea_id"],
         version=stored["version"],
         phase=S.INTAKE,
+        effort=body.estimated_hours,
         profile=profile,
         steps={},
         results=[],
@@ -616,6 +638,7 @@ class Resume(BaseModel):
     user_id: str
     answer: str = ""
     decision: bool | None = None
+    scenario_id: str | None = None
 
 
 def recompute_group(answer: str) -> tuple[str, float | None]:
@@ -630,7 +653,7 @@ def recompute_group(answer: str) -> tuple[str, float | None]:
             if dimension.group(1) in outputs
         )
         return group, None
-    effort = re.fullmatch(r"Reduce estimated effort by ([0-9]+) hours", answer.strip())
+    effort = re.fullmatch(r"Reduce estimated effort by ([0-9]+(?:\.[0-9]+)?) hours", answer.strip())
     if effort:
         return "feasibility", float(effort.group(1))
     raise HTTPException(
@@ -667,43 +690,31 @@ async def resume(rid: str, action: str, body: Resume):
                 await redis.setex("budget-allowance:" + rid, 86400, s["allowance"])
             else:
                 s.pop("verdict", None)
+                await persist(s)
                 await event(s, "done", {"approval": "declined", "workflow": "validate"})
+                return s
         elif action == "recompute" and s["phase"] == S.CARD:
-            s["profile"] = await service(
-                "profile", "GET", f"/users/{body.user_id}/profile"
-            )
-            if body.answer.strip():
-                group, effort_reduction = recompute_group(body.answer)
-                if not (
-                    await service("critic", "POST", "/input", {"text": body.answer})
-                )["allowed"]:
-                    raise HTTPException(422, "Unsafe proposed change")
-                s["run_id"] = str(uuid4())
-                if effort_reduction is None:
-                    s["idea"] = (s["idea"] + " " + body.answer).strip()
-                else:
-                    s["effort"] = max(
-                        1, int(s.get("effort") or 24) - int(effort_reduction)
-                    )
-                version = await service(
-                    "profile",
-                    "POST",
-                    f"/users/{body.user_id}/ideas/{s['idea_id']}/versions",
-                    {
-                        "name": s["idea"][:120],
-                        "description": s["idea"],
-                        "run_id": s["run_id"],
-                    },
-                )
-                s.update(
-                    version=version["version"],
-                    phase=S.SCORING,
-                    budget={"steps": 0},
-                    allowance=1,
-                    recompute_groups=[group],
-                )
+            if not body.answer.strip():
+                # A read or retry without an explicit change must preserve the snapshot.
+                return s
+            group, reduction = recompute_group(body.answer)
+            if not (await service("critic", "POST", "/input", {"text": body.answer}))["allowed"]:
+                raise HTTPException(422, "Unsafe proposed change")
+            if reduction is None:
+                s["idea"] = (s["idea"] + " " + body.answer).strip()
             else:
-                s["phase"] = S.SCORING
+                previous = s["evaluation"]["estimated_build_hours"]
+                s["effort"] = max(1, previous - reduction)
+            for key in ("verdict", "evaluation", "approval_id", "resume", "estimated_usd", "question"):
+                s.pop(key, None)
+            s.update(run_id=body.scenario_id or str(uuid4()), source_run_id=rid,
+                     phase=S.SCORING, state="running", budget={"steps": 0},
+                     allowance=1, recompute_groups=[group])
+            reserved = await service("profile", "POST",
+                f"/users/{body.user_id}/ideas/{s['idea_id']}/scenarios", s)
+            s = reserved["run"]
+            if not reserved["created"]:
+                return s
         else:
             raise HTTPException(409, "Action is unavailable in this state")
         await persist(s)
