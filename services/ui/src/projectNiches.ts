@@ -1,12 +1,19 @@
-// Names returned by the analyst service for the committed 2,297-card snapshot.
-// Keep this list aligned with that snapshot when its data is regenerated.
-export const projectNiches = [
-  'Web / Game',
-  'Bindings / Library',
-  'Built / Feedback',
-  'Api / Ruby',
-  'Implementation / Crate',
-  'Rust / Library',
-  'Types / Random',
-  'Alternative / Online',
-] as const
+import { useEffect, useState } from 'react'
+import { apiRequest } from './api'
+
+export function useProjectNiches() {
+  const [options, setOptions] = useState<{value:string;label:string}[]>([])
+  const [status, setStatus] = useState('Checking for supported niches…')
+  useEffect(() => {
+    const controller = new AbortController()
+    apiRequest<{niches: {id:string;name:string}[]}>('/discover/niches', {signal:controller.signal})
+      .then(data => {
+        const choices = (data.niches || []).map(n => ({value:n.id,label:n.name}))
+        setOptions(choices)
+        setStatus(choices.length ? '' : 'No niches have enough cited requests yet. You can still search the snapshot above.')
+      })
+      .catch(() => { if (!controller.signal.aborted) setStatus('Niche data is unavailable. Reopen Discover to retry or search above.') })
+    return () => controller.abort()
+  }, [])
+  return {options,status}
+}

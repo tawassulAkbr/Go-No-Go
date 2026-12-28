@@ -7,8 +7,6 @@ import { useAppReducedMotion } from './appearance'
 type AuthScreenProps = {
   mode: 'login' | 'signup'
   setMode: (mode: 'login' | 'signup') => void
-  name: string
-  setName: (value: string) => void
   email: string
   setEmail: (value: string) => void
   password: string
@@ -31,7 +29,7 @@ const journey = [
 ]
 
 export default function AuthScreen({
-  mode, setMode, name, setName, email, setEmail, password, setPassword,
+  mode, setMode, email, setEmail, password, setPassword,
   skills, setSkills, interests, setInterests, theme, toggleTheme, error,
   loading, onSubmit,
 }: AuthScreenProps) {
@@ -95,9 +93,6 @@ export default function AuthScreen({
             </div>
 
             {mode === 'signup' && <div className="auth-form-grid">
-              <label htmlFor="auth-name">Your name
-                <Input id="auth-name" required minLength={2} maxLength={80} value={name} onChange={event => setName(event.target.value)} placeholder="Your name"/>
-              </label>
               <label htmlFor="auth-skills">Your skills, comma separated
                 <Input id="auth-skills" required minLength={2} maxLength={240} value={skills} onChange={event => setSkills(event.target.value)} placeholder="Python, design, research"/>
               </label>

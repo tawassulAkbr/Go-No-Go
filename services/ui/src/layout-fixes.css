@@ -63,3 +63,10 @@
   .compare-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .compare-row>span{grid-column:1/-1;font-weight:750}
 }
+
+@media (max-width: 374px) {
+  .topbar .breadcrumb { font-size: 0 !important; gap: 0; letter-spacing: 0 }
+  .topbar .breadcrumb > span { display: none }
+  .topbar .breadcrumb b { font-size: 11px; margin-left: 6px }
+  .topbar .top-actions { gap: 4px; flex-shrink: 0 }
+}

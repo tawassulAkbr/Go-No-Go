@@ -20,6 +20,7 @@ function apiMock(overrides: Record<string, (body: Record<string, unknown> | unde
     const key = `${method} ${url.pathname}`
     if (overrides[key]) return overrides[key](body, method)
     if (key === 'POST /api/auth/login' || key === 'POST /api/auth/register') return json({ access_token: 'test-token', token_type: 'bearer', expires_in: 3600, user })
+    if (key === 'GET /api/discover/niches') return json({niches:[{id:'niche_1',name:'Web / Game'}]})
     if (key === 'GET /api/profile') return json(profile)
     if (key === 'GET /api/ideas') return json([])
     if (key === 'GET /api/runs/run-1/events') return eventStream.clone()
@@ -51,7 +52,7 @@ test('creates an account with the gateway registration endpoint', async () => {
   const fetchMock = apiMock()
   render(<App />)
   fireEvent.click(screen.getByRole('button', { name: /create an account/i }))
-  fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Alex Khan' } })
+  expect(screen.queryByLabelText('Your name')).toBeNull()
   fireEvent.change(screen.getByLabelText(/Your skills/), { target: { value: 'Python, research' } })
   fireEvent.change(screen.getByLabelText('Email address'), { target: { value: user.email } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secure-password' } })
@@ -85,7 +86,7 @@ test('idea generation uses a curated snapshot niche and requires budget approval
   fireEvent.click(screen.getByRole('checkbox', { name: 'Approve model-call budget' }))
   expect(generate.disabled).toBe(false)
   fireEvent.click(generate)
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/discover/ideas', expect.objectContaining({ body: JSON.stringify({ niche: 'Web / Game', approve_budget: true }) })))
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/discover/ideas', expect.objectContaining({ body: JSON.stringify({ niche: 'niche_1', approve_budget: true }) })))
 })
 
 test('marks a market record saved when its evidence belongs to a saved idea', async () => {
@@ -339,4 +340,56 @@ test('clarifier timeout keeps the run in live polling mode when backend is still
   fireEvent.change(await screen.findByLabelText('Who will use this first?'), { target: { value: 'University students' } })
   fireEvent.click(screen.getByRole('button', { name: /continue to verdict engine/i }))
   expect(await screen.findByText(/LIVE RUN EVENTS/i)).toBeTruthy()
+})
+
+const nav=(title:string)=>fireEvent.click(screen.getByTitle(title))
+const click=(name:string|RegExp)=>fireEvent.click(screen.getByRole('button',{name}))
+const first={idea_id:'a',version:1,body:{name:'First version',run_id:'r1'},verdicts:[{...insufficient,verdict:'GO',score:81}]}
+const second={idea_id:'a',version:2,body:{name:'Second version',run_id:'r2'},verdicts:[{...insufficient,verdict:'PIVOT',score:65}]}
+test('signing out and into a different account clears the first draft',async()=>{
+  let count=0
+  apiMock({'POST /api/auth/login':()=>json({access_token:'session-'+(++count),user:count===1?user:{id:'new',email:'new@example.edu'}})})
+  render(<App/>); await signIn(); nav('Validate')
+  fireEvent.change(screen.getByLabelText(/Your idea/),{target:{value:'Private draft A'}})
+  click('Account menu');fireEvent.click(await screen.findByRole('menuitem',{name:'Sign out'}))
+  fireEvent.change(screen.getByLabelText('Email address'),{target:{value:'new@example.edu'}})
+  fireEvent.change(screen.getByLabelText('Password'),{target:{value:'secure-password'}})
+  click(/sign in/i);await screen.findByText('new@example.edu');nav('Validate')
+  expect((screen.getByLabelText(/Your idea/) as HTMLTextAreaElement).value).toBe('')
+})
+test('passes the selected goal without rewriting the saved profile', async()=>{
+  const calls=apiMock({'POST /api/validate':()=>json({run_id:'run-1',state:'running'})})
+  render(<App/>);await signIn();nav('Validate')
+  fireEvent.change(screen.getByLabelText(/Your idea/),{target:{value:'Study automation app'}})
+  fireEvent.click(screen.getByRole('combobox',{name:'Project goal'}))
+  fireEvent.click(await screen.findByRole('option',{name:'Startup'}))
+  click(/start validation/i)
+  expect(calls.mock.calls.find(([p])=>p==='/api/validate')?.[1]?.body).toBe(JSON.stringify({idea:'Study automation app',audience:null,goal:'startup'}))
+  expect(calls.mock.calls.some(([p,i])=>p==='/api/profile'&&i?.method==='PUT')).toBe(false)
+})
+test('opening a completed older version keeps its sibling from History',async()=>{
+  apiMock({'GET /api/ideas':()=>json([second,first]),'GET /api/runs/r1':()=>json({run_id:'r1',idea_id:'a',version:1,state:'done',idea:'First version',verdict:first.verdicts[0]})})
+  render(<App/>);await signIn();nav('History');fireEvent.click(await screen.findByRole('button',{name:'Open First version'}))
+  await screen.findByText('Saved version 1');nav('History')
+  expect(screen.queryByRole('button',{name:'Open Second version'})).toBeTruthy()
+})
+test('waiting for an answer in history restores the pending question',async()=>{
+  apiMock({'GET /api/ideas':()=>json([{...first,verdicts:[]}]),'GET /api/runs/r1':()=>json({run_id:'r1',idea_id:'a',state:'needs_answer',question:'How many hours?'})})
+  render(<App/>);await signIn();nav('History');fireEvent.click(await screen.findByRole('button',{name:'Open First version'}))
+  await screen.findByText('How many hours?')
+  expect(screen.queryByText('The engine abstained.')).toBeNull()
+})
+test('post-login 401 removes credential and returns to login',async()=>{
+  apiMock({'POST /api/discover':()=>json({detail:'Please log in again'},401)})
+  render(<App/>);await signIn();nav('Discover');click(/search snapshot/i)
+  await waitFor(()=>expect(window.localStorage.getItem('gonogo-access-token')).toBeNull())
+  await screen.findByLabelText('Email address')
+  expect(screen.queryByRole('button',{name:'Account menu'})).toBeNull()
+})
+test('budget stop ends live updates and displays the reset message',async()=>{
+  apiMock({'POST /api/validate':()=>json({run_id:'r1',state:'running'}),'GET /api/runs/r1':()=>json({run_id:'r1',state:'budget_exceeded'}),'GET /api/runs/r1/events':()=>new Response('id: 1-0\nevent: stopped_at_budget\ndata: {"scope":"daily"}\n\n')})
+  render(<App/>);await signIn();nav('Validate')
+  fireEvent.change(screen.getByLabelText(/Your idea/),{target:{value:'Study automation app'}});click(/start validation/i)
+  await screen.findByText(/daily budget reached/i)
+  expect(screen.queryByText(/LIVE RUN EVENTS/i)).toBeNull()
 })
