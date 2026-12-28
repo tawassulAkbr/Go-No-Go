@@ -86,6 +86,7 @@ class DiscoverIdeasRequest(StrictModel):
 
 
 class ValidateRequest(StrictModel):
+    goal: Literal["portfolio", "startup", "course_project"] | None = None
     idea: str = Field(min_length=8, max_length=2000)
     audience: str | None = Field(default=None, max_length=300)
 
@@ -107,10 +108,12 @@ class ApprovalRequest(StrictModel):
 
 class ChallengeRequest(StrictModel):
     dimension: Dimension
-    claim: str = Field(min_length=5, max_length=1000)
+    claim: str = Field(min_length=8, max_length=1000)
+    version: int | None = Field(None, ge=1)
 
 
 class WhatIfRequest(StrictModel):
+    version: int | None = Field(None, ge=1)
     change: str | None = Field(default=None, max_length=500)
     apply: bool = False
 
@@ -293,12 +296,22 @@ def market_cards() -> list[dict[str, Any]]:
         raise HTTPException(503, "Market snapshot could not be read") from exc
 
 
+def search_terms(text):
+    return set(re.findall(r"(?<!\w)(?:[a-z]\+\+|[a-z]#|\w{2,})(?!\w)", text.casefold()))
+
+
+def term_matches(term, text):
+    return term in text if len(term) > 2 and term.isalnum() else term in search_terms(text)
+
+
 def search_cards(query: str, limit: int) -> list[dict[str, Any]]:
     terms = {
         term
-        for term in re.findall(r"[a-z0-9]{2,}", query.casefold())
+        for term in search_terms(query)
         if term not in {"and", "the", "for", "with", "from", "this", "that"}
     }
+    if query.strip() and not terms:
+        return []
     ranked: list[tuple[int, str, dict[str, Any]]] = []
     for card in market_cards():
         haystack = " ".join(
@@ -310,7 +323,7 @@ def search_cards(query: str, limit: int) -> list[dict[str, Any]]:
                 " ".join(card.get("niche_tags") or []),
             )
         ).casefold()
-        overlap = sum(term in haystack for term in terms)
+        overlap = sum(term_matches(term, haystack) for term in terms)
         if not terms or overlap:
             ranked.append((overlap, str(card.get("published_at") or ""), card))
     ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
@@ -323,7 +336,7 @@ def recommend_cards(
     terms = {
         term
         for value in skills + interests
-        for term in re.findall(r"[a-z0-9]{3,}", value.casefold())
+        for term in search_terms(value)
     }
     if not terms:
         return search_cards("", limit)
@@ -333,7 +346,7 @@ def recommend_cards(
         tags = " ".join(card.get("niche_tags") or []).casefold()
         summary = str(card.get("summary") or "").casefold()
         score = sum(
-            4 * (term in title) + 3 * (term in tags) + (term in summary)
+            4 * term_matches(term, title) + 3 * term_matches(term, tags) + term_matches(term, summary)
             for term in terms
         )
         if score:
@@ -434,29 +447,16 @@ def metrics() -> Response:
 
 @app.post("/auth/register", status_code=201, response_model=TokenResponse)
 async def register(body: Credentials) -> TokenResponse:
+    initial = Profile(
+        user_id="pending", skills=body.skills, hours_per_week=10, weeks_available=8,
+        team_size=1, compute="laptop", goal="portfolio", interests=body.interests,
+    )
     user = await call_service(
-        PROFILE_URL,
-        "POST",
-        "/users",
-        json_body={"email": str(body.email), "password": body.password},
+        PROFILE_URL, "POST", "/users",
+        json_body={"email": str(body.email), "password": body.password,
+                   "onboarding": initial.model_dump(mode="json")},
     )
     uid = str(user["id"])
-    default = Profile(
-        user_id=uid,
-        skills=body.skills,
-        hours_per_week=10,
-        weeks_available=8,
-        team_size=1,
-        compute="laptop",
-        goal="portfolio",
-        interests=body.interests,
-    )
-    await call_service(
-        PROFILE_URL,
-        "PUT",
-        f"/users/{uid}/profile",
-        json_body=default.model_dump(mode="json"),
-    )
     return TokenResponse(
         access_token=issue_token({"id": uid, "email": str(user["email"])}),
         expires_in=JWT_TTL_SECONDS,
@@ -525,86 +525,58 @@ async def market_recommended(
     }
 
 
+async def persist_discovery(state):
+    rid = state["run_id"]
+    await call_service(PROFILE_URL, "PUT", f"/runs/{rid}", json_body={
+        "user_id": state["user_id"], "mode": "discover", "state": state["state"],
+        "state_json": state, "budget_json": {"estimated_usd": 0.0},
+    })
+    save_run_state(rid, state)
+
+
 @app.post("/discover")
 async def discover(body: DiscoverRequest, user: dict[str, str] = Depends(current_user)):
     profile = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/profile")
-    run_id = str(uuid4())
+    rid = str(uuid4())
+    state = dict(run_id=rid, user_id=user["id"], mode="discover", niche=body.niche,
+                 limit=body.limit, estimated_usd=0.0)
     if body.deep_search:
+        # Approvals reference runs. Persist the parent before creating the child.
+        state["state"] = "initializing"
+        await persist_discovery(state)
         approval = await call_service(
-            PROFILE_URL,
-            "POST",
-            "/approvals",
-            json_body={
-                "run_id": run_id,
-                "reason": "Optional deep discovery. Phase 5 records consent and searches the collected snapshot; online collection is not connected yet.",
-            },
+            PROFILE_URL, "POST", "/approvals",
+            json_body={"run_id": rid, "reason": "Search the project snapshot. Online collection is not connected."},
         )
-        run_state = {
-            "run_id": run_id,
-            "user_id": user["id"],
-            "mode": "discover",
-            "state": "needs_approval",
-            "niche": body.niche,
-            "limit": body.limit,
-            "approval_id": approval["id"],
-            "estimated_usd": 0.0,
-        }
-        save_run_state(run_id, run_state)
-        await call_service(
-            PROFILE_URL,
-            "PUT",
-            f"/runs/{run_id}",
-            json_body={
-                "user_id": user["id"],
-                "idea_id": None,
-                "mode": "discover",
-                "state": "needs_approval",
-                "state_json": {"niche": body.niche},
-                "budget_json": {"estimated_usd": 0.0},
-            },
-        )
-        emit(
-            run_id,
-            "needs_approval",
-            {
-                "approval_id": approval["id"],
-                "estimated_usd": 0.0,
-                "reason": "Optional deep discovery",
-            },
-        )
-        return run_state
-    results = search_cards(body.niche, body.limit)
-    run_state = {
-        "run_id": run_id,
-        "user_id": user["id"],
-        "mode": "discover",
-        "state": "done",
-        "niche": body.niche,
-        "results": results,
-    }
-    save_run_state(run_id, run_state)
-    await call_service(
-        PROFILE_URL,
-        "PUT",
-        f"/runs/{run_id}",
-        json_body={
-            "user_id": user["id"],
-            "idea_id": None,
-            "mode": "discover",
-            "state": "done",
-            "state_json": {"niche": body.niche, "result_count": len(results)},
-            "budget_json": {"estimated_usd": 0.0},
-        },
-    )
-    emit(
-        run_id,
-        "agent_started",
-        {"agent": "market-snapshot-search", "profile_goal": profile.get("goal")},
-    )
-    emit(run_id, "tool_call", {"tool": "local-project-snapshot", "cards": len(results)})
-    emit(run_id, "done", {"result_count": len(results), "source": "project_snapshot"})
+        state.update(state="needs_approval", approval_id=approval["id"])
+        await persist_discovery(state)
+        emit(rid, "needs_approval", {"approval_id": approval["id"], "estimated_usd": 0.0,
+                                     "reason": "Optional deep discovery"})
+    else:
+        results = search_cards(body.niche, body.limit)
+        state.update(state="done", results=results)
+        await persist_discovery(state)
+        emit(rid, "agent_started", {"agent": "market-snapshot-search", "profile_goal": profile.get("goal")})
+        emit(rid, "tool_call", {"tool": "local-project-snapshot", "cards": len(results)})
+        emit(rid, "done", {"result_count": len(results), "source": "project_snapshot"})
     RUNS.labels("discover").inc()
-    return run_state
+    return state
+
+
+@app.get("/discover/niches")
+async def available_niches(user: dict[str, str] = Depends(current_user)):
+    data = await call_service(ANALYST_URL, "GET", "/niches")
+    gaps = (await call_service(ANALYST_URL, "GET", "/gaps"))["gaps"]
+    # Only offer niches with at least one complete group of resolvable citations.
+    ids = sorted({eid for gap in gaps for eid in gap["evidence_ids"]})
+    resolved = set()
+    for offset in range(0, len(ids), 300):
+        rows = await call_service(KB_URL, "POST", "/evidence/resolve",
+                                  json_body={"evidence_ids": ids[offset:offset+300]})
+        resolved.update(row["evidence_id"] for row in rows["evidence"])
+    eligible = {gap["niche"] for gap in gaps if 2 <= len(set(gap["evidence_ids"])) <= 300
+                and set(gap["evidence_ids"]) <= resolved}
+    return {"niches": [n for n in data["niches"] if n["id"] in eligible]}
 
 
 @app.post("/discover/ideas")
@@ -700,9 +672,10 @@ async def discover_ideas(
             "/validate",
             json_body={
                 "user_id": user["id"],
-                "idea": f"{candidate['title']}: {candidate['description']}",
+                "idea": f"{candidate['title']}: {candidate['description']}"[:2000],
                 "audience": candidate["target_user"],
                 "stream": False,
+                "estimated_hours": candidate["estimated_hours"],
             },
         )
         if validation.get("state") == "needs_answer" and validation.get("run_id"):
@@ -726,7 +699,13 @@ async def discover_ideas(
                 "validation_required": not complete,
                 "verdict": verdict,
                 "short_reason": (
-                    verdict.get("reason") or verdict.get("summary") or verdict_name
+                    verdict.get("reason") or verdict.get("summary")
+                    or next((gate["reason"] for gate in verdict.get("gates", {}).values()
+                             if gate.get("status") == "fail"), None)
+                    or next(iter(verdict.get("missing_evidence", [])), None)
+                    or (f"Weakest dimension: {verdict['weakest_dimension']}" if verdict.get("weakest_dimension")
+                        else "Weighted score and checks meet the goal" if verdict_name == "GO"
+                        else "Weighted score below the required threshold")
                     if complete
                     else "Validation is waiting for required input or budget approval."
                 ),
@@ -767,6 +746,7 @@ async def validate(body: ValidateRequest, user: dict[str, str] = Depends(current
             "user_id": user["id"],
             "idea": body.idea,
             "audience": body.audience or "",
+            "goal": body.goal,
             "stream": True,
         },
     )
@@ -817,15 +797,7 @@ async def owned_run(run_id, user_id):
 @app.get("/runs/{run_id}")
 async def get_run(run_id: str, user: dict[str, str] = Depends(current_user)):
     state = await owned_run(run_id, user["id"])
-    if state.get("phase") == "CARD":
-        profile = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/profile")
-        if profile["version"] != state["profile"]["version"]:
-            return await call_service(
-                ORCHESTRATOR_URL,
-                "POST",
-                f"/runs/{run_id}/recompute",
-                json_body={"user_id": user["id"]},
-            )
+    # Opening historical decisions must never rewrite them with today's profile.
     if state.get("state") == "done":
         return state
     stored = await call_service(PROFILE_URL, "GET", f"/runs/{run_id}")
@@ -899,7 +871,7 @@ async def approve(
             state.get("niche", ""), int(state.get("limit", 12))
         )
         state["state"] = "done"
-    save_run_state(run_id, state)
+    await persist_discovery(state)
     if state["state"] == "done":
         emit(
             run_id,
@@ -946,10 +918,21 @@ async def idea_versions(idea_id: str, user: dict[str, str] = Depends(current_use
 
 
 @app.get("/compare")
-async def compare(a: str, b: str, user: dict[str, str] = Depends(current_user)):
+async def compare(a: str, b: str, va: int | None = None, vb: int | None = None,
+                  user: dict[str, str] = Depends(current_user)):
     return await call_service(
-        PROFILE_URL, "GET", f"/users/{user['id']}/compare", params={"a": a, "b": b}
+        PROFILE_URL, "GET", f"/users/{user['id']}/compare", params={k: v for k, v in {"a": a, "b": b, "va": va, "vb": vb}.items() if v is not None}
     )
+
+
+def scenario_response(run):
+    return {"applied": run.get("state") == "done", "available": True, "run": run,
+            "version": run.get("version"), "verdict": run.get("verdict"), "run_id": run["run_id"]}
+
+
+def scenario_id(rid, change):
+    from uuid import uuid5, NAMESPACE_URL
+    return str(uuid5(NAMESPACE_URL, f"scenario:{rid}:{change}"))
 
 
 @app.post("/ideas/{idea_id}/whatif")
@@ -969,6 +952,13 @@ async def what_if(
         ),
         history[0],
     )
+    if body.version is not None and latest["version"] != body.version:
+        previous = next((row for row in history if row["version"] == body.version), None)
+        if body.apply and previous and body.change:
+            key = scenario_id(previous["body"].get("run_id"), body.change)
+            if latest["body"].get("run_id") == key:
+                return scenario_response(await owned_run(key, user["id"]))
+        raise HTTPException(409, "What-if requires the latest version. Refresh history.")
     run_id = latest.get("body", {}).get("run_id")
     state = await owned_run(run_id, user["id"]) if run_id else None
     evaluation = (state or {}).get("evaluation")
@@ -999,26 +989,15 @@ async def what_if(
             ORCHESTRATOR_URL,
             "POST",
             f"/runs/{run_id}/recompute",
-            json_body={"user_id": user["id"], "answer": body.change},
+            json_body={"user_id": user["id"], "answer": body.change,
+                       "scenario_id": scenario_id(run_id, body.change)},
         )
-        if updated.get("state") != "done" or not updated.get("verdict"):
-            raise HTTPException(409, "The scenario run did not produce a new verdict")
-        response = await call_service(
-            PROFILE_URL,
-            "GET",
-            f"/users/{user['id']}/ideas/{idea_id}/versions",
-        )
-        latest = max(response, key=lambda row: row.get("version", 0))
-        return {
-            "available": True,
-            "proposal": proposal,
-            "requested_change": body.change,
-            "applied": True,
-            "idea_id": idea_id,
-            "version": latest.get("version"),
-            "verdict": updated.get("verdict"),
-            "run_id": updated.get("run_id"),
-        }
+        if updated.get("version") is None:
+            rows = await call_service(PROFILE_URL, "GET", f"/users/{user['id']}/ideas/{idea_id}/versions")
+            updated["version"] = next(row["version"] for row in rows
+                                      if row["body"].get("run_id") == updated["run_id"])
+        return {**scenario_response(updated), "proposal": proposal, "requested_change": body.change,
+                "idea_id": idea_id}
     return {
         "available": proposal is not None,
         "proposal": proposal,
@@ -1035,10 +1014,15 @@ async def challenge(
     )
     if not history:
         raise HTTPException(404, "Idea not found")
-    run_id = history[0].get("body", {}).get("run_id")
+    selected = next((row for row in history if body.version is None or row["version"] == body.version), None)
+    if not selected:
+        raise HTTPException(409, "This version is no longer available")
+    run_id = selected.get("body", {}).get("run_id")
     if not run_id:
         raise HTTPException(409, "Idea has no validation evidence")
     state = await owned_run(run_id, user["id"])
+    if state.get("phase") != "CARD" or state.get("idea_id", idea_id) != idea_id or state.get("version",selected["version"]) != selected["version"]:
+        raise HTTPException(409, "Open a completed verdict for the selected version")
     rows = state.get("results", [])
     score: dict[str, Any] = next(
         (
@@ -1081,10 +1065,9 @@ async def challenge(
             verdict = await call_service(
                 VERDICT_URL, "POST", "/verdict", json_body=challenged
             )
-            state["evaluation"]["accepted_objections"] = accepted
-            state["verdict"] = verdict
-            save_run_state(run_id, state)
-            await call_service(PROFILE_URL, "POST", "/verdicts", json_body=verdict)
+            saved = await call_service(PROFILE_URL, "POST", "/verdicts/challenge",
+                                       json_body={"verdict": verdict, "objections": accepted})
+            save_run_state(run_id, saved)
             response["verdict"] = verdict
             response["penalty_applied_by"] = "M11"
     return response
