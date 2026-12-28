@@ -18,6 +18,10 @@ class Credentials(BaseModel):
     password: str = Field(min_length=8, max_length=256)
 
 
+class Registration(Credentials):
+    onboarding: Profile | None = None
+
+
 class Run(BaseModel):
     user_id: str
     idea_id: str | None = None
@@ -28,8 +32,9 @@ class Run(BaseModel):
 
 
 @router.post("/users", status_code=201)
-def register(body: Credentials):
-    return accounts.register(str(body.email), body.password)
+def register(body: Registration):
+    initial = body.onboarding.model_dump() if body.onboarding is not None else None
+    return accounts.register(str(body.email), body.password, initial)
 
 
 @router.post("/users/authenticate")
@@ -74,8 +79,26 @@ def versions(uid: str, idea: str):
 
 
 @router.get("/users/{uid}/compare")
-def compare(uid: str, a: str, b: str):
-    return required(data.compare(uid, a, b))
+def compare(uid: str, a: str, b: str, va: int | None = None, vb: int | None = None):
+    return required(data.compare(uid, a, b, va, vb))
+
+
+@router.post("/users/{uid}/ideas/{idea}/scenarios")
+def scenario(uid: str, idea: str, body: dict):
+    if body.get("user_id") != uid or body.get("idea_id") != idea:
+        raise HTTPException(422, "Scenario owner mismatch")
+    result = data.reserve_scenario(uid, idea, body)
+    if result is None:
+        raise HTTPException(409, "Refresh history and select the latest version")
+    return result
+
+
+@router.post("/verdicts/challenge")
+def apply_challenge(verdict: Verdict, objections: list[str]):
+    state = data.verdict(verdict, objections)
+    if state is None:
+        raise HTTPException(409, "Verdict changed. Reopen the version before challenging it.")
+    return state
 
 
 @router.put("/runs/{run_id}")
