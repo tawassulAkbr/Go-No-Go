@@ -261,6 +261,7 @@ async def test_decline_saves_stop_before_notifying_client(monkeypatch):
         idea_id="abc",
         run_id="r",
         phase=workflow.S.WAIT_APPROVAL,
+        budget={"steps": 1},
         state="needs_approval",
         approval_id="pending",
         verdict={"score": 75},
