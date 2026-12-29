@@ -61,7 +61,7 @@ def add_version(uid, body, idea_id=None):
 def history(uid, idea_id=None):
     return many(
         """SELECT v.*, i.created_at, r.updated_at AS decision_at, r.state AS run_state,
-        r.state_json->'results' AS evidence,
+        r.state_json->'results' AS evidence, r.state_json->'cache_checks' AS cache_checks,
         coalesce((SELECT jsonb_agg(w.body ORDER BY w.run_id)
         FROM verdicts w WHERE (w.idea_id,w.version)=(v.idea_id,v.version)), '[]') AS verdicts
         FROM idea_versions v JOIN ideas i ON i.id=v.idea_id
