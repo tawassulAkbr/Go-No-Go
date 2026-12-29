@@ -88,6 +88,7 @@ async def test_durable_verdict_and_scenario_identity(local_services, monkeypatch
         state="done",
         phase="CARD",
         idea="A versioned project",
+        cache_checks={"evidence.risk": "miss", "score.demand": "hit"},
         profile={**req.profile.model_dump(), "version": 1},
         evaluation=req.model_dump(),
         verdict=original.model_dump(),
@@ -157,6 +158,8 @@ async def test_durable_verdict_and_scenario_identity(local_services, monkeypatch
         )
     rows = await gateway.ideas(user)
     assert len(rows) == 2 and rows[1]["evidence"] == state["results"]
+    assert rows[1]["cache_checks"] == state["cache_checks"]
+    assert rows[0]["cache_checks"] == {}
     result = await gateway.compare(key, key, 1, 2, user)
     assert result["a"]["version"] == 1 and result["b"]["version"] == 2
     assert (
@@ -282,3 +285,13 @@ async def test_decline_saves_stop_before_notifying_client(monkeypatch):
     assert writes[1][1]["state"] == final["state"] == "declined"
     assert "verdict" not in final
     assert (await workflow.redis.xrange("run:r:events"))[-1][1]["event"] == "done"
+
+
+def test_discover_reports_dataset_reuse_and_skips_invalid_search():
+    gateway.market_cards.cache_clear()
+    first, second, skipped = {"niche": "education"}, {"niche": "games"}, {"niche": "+++"}
+    for state in [first, second, skipped]:
+        gateway.search_snapshot(state)
+    assert first["snapshot_cache"] == "miss"
+    assert second["snapshot_cache"] == "hit"
+    assert "snapshot_cache" not in skipped
