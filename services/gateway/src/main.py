@@ -525,6 +525,21 @@ async def market_recommended(
     }
 
 
+def search_snapshot(state):
+    # This cache holds the public dataset, not search results or user data.
+    # Only attribute a lookup when exactly one access occurred during the search.
+    info = getattr(market_cards, "cache_info", None)
+    before = info() if info else None
+    results = search_cards(state.get("niche", ""), int(state.get("limit", 12)))
+    if before is not None:
+        after = info()
+        delta = after.hits - before.hits, after.misses - before.misses
+        if delta in ((1, 0), (0, 1)):
+            state["snapshot_cache"] = "hit" if delta[0] else "miss"
+    state.update(state="done", results=results)
+    return results
+
+
 async def persist_discovery(state):
     rid = state["run_id"]
     await call_service(PROFILE_URL, "PUT", f"/runs/{rid}", json_body={
@@ -553,8 +568,7 @@ async def discover(body: DiscoverRequest, user: dict[str, str] = Depends(current
         emit(rid, "needs_approval", {"approval_id": approval["id"], "estimated_usd": 0.0,
                                      "reason": "Optional deep discovery"})
     else:
-        results = search_cards(body.niche, body.limit)
-        state.update(state="done", results=results)
+        results = search_snapshot(state)
         await persist_discovery(state)
         emit(rid, "agent_started", {"agent": "market-snapshot-search", "profile_goal": profile.get("goal")})
         emit(rid, "tool_call", {"tool": "local-project-snapshot", "cards": len(results)})
@@ -867,10 +881,7 @@ async def approve(
         {"state": "approved" if body.decision else "declined", "approval": decision}
     )
     if body.decision and state.get("mode") == "discover":
-        state["results"] = search_cards(
-            state.get("niche", ""), int(state.get("limit", 12))
-        )
-        state["state"] = "done"
+        search_snapshot(state)
     await persist_discovery(state)
     if state["state"] == "done":
         emit(
