@@ -6,6 +6,7 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
+from typing import Literal
 
 import redis
 from fastapi import FastAPI, HTTPException
@@ -55,6 +56,7 @@ class SearchResponse(StrictModel):
     evidence: list[EvidenceItem]
     kb_version: str
     cache_hit: bool
+    cache_status: Literal["hit", "miss", "bypass"]
 
 
 class EvidenceResolveRequest(StrictModel):
@@ -204,7 +206,7 @@ def search(request: SearchRequest):
             cached = None
         if cached:
             return SearchResponse.model_validate(
-                {**json.loads(cached), "cache_hit": True}
+                {**json.loads(cached), "cache_hit": True, "cache_status": "hit"}
             )
         evidence = index.search(
             request.query,
@@ -217,6 +219,7 @@ def search(request: SearchRequest):
             evidence=[EvidenceItem.model_validate(item) for item in evidence],
             kb_version=index.version,
             cache_hit=False,
+            cache_status="miss" if cache is not None else "bypass",
         )
         if cache:
             try:

@@ -216,6 +216,14 @@ def detect_gaps(cards: list[Card], labels: np.ndarray) -> list[dict]:
             re.I,
         ),
     ]
+    # People can describe the same time sink with different words. Require
+    # first-person intent, an unwanted activity and an explicit duration.
+    time_loss = re.compile(
+        r"\bi (?:want(?:ed)?|need(?:ed)?|wish)\b[^.!?]{0,120}?"
+        r"(?:without (?:ending up )?|stop |avoid |cut down on |change the habit of [^.!?]{0,80}?and )"
+        r"([a-z]{3,}ing) (?:away |for )?(?:(?:an?|one|two|three|several|\d+) )?"
+        r"(?:hours?|minutes?|days?)\b", re.I,
+    )
     requests = defaultdict(list)
     for index, card in enumerate(cards):
         text = card.text.casefold()
@@ -226,8 +234,13 @@ def detect_gaps(cards: list[Card], labels: np.ndarray) -> list[dict]:
             or "seed audit" in text[:300]
         ):
             continue
+        # The ideator receives the first 500 characters of the first chunk.
+        for loss in time_loss.finditer(text[:500]):
+            activity = loss[1].removeprefix("doom")
+            phrase = f"Reduce time lost to {activity}"
+            requests[(int(labels[index]), phrase.lower())].append((card, phrase))
         for pattern in patterns:
-            for match in pattern.finditer(card.text):
+            for match in pattern.finditer(card.text[:500]):
                 phrase = match.group(1).strip()
                 if {"feedback", "thoughts", "suggestions"} & set(
                     TOKEN.findall(phrase.casefold())
@@ -239,7 +252,7 @@ def detect_gaps(cards: list[Card], labels: np.ndarray) -> list[dict]:
     gaps = []
     for (niche, phrase_key), matches in sorted(requests.items()):
         unique = {card.id: (card, phrase) for card, phrase in matches}
-        if len(unique) < 2:
+        if len(unique) < 2 or len({str(card.url) for card, _ in unique.values()}) < 2:
             continue
         # A matching product title weakens the claimed absence; omit the gap.
         keywords = set(phrase_key.split())

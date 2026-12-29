@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
 
@@ -20,6 +20,7 @@ function apiMock(overrides: Record<string, (body: Record<string, unknown> | unde
     const key = `${method} ${url.pathname}`
     if (overrides[key]) return overrides[key](body, method)
     if (key === 'POST /api/auth/login' || key === 'POST /api/auth/register') return json({ access_token: 'test-token', token_type: 'bearer', expires_in: 3600, user })
+    if (key === 'GET /api/discover/niches') return json({niches:[{id:'niche_1',name:'Web / Game'}]})
     if (key === 'GET /api/profile') return json(profile)
     if (key === 'GET /api/ideas') return json([])
     if (key === 'GET /api/runs/run-1/events') return eventStream.clone()
@@ -51,7 +52,7 @@ test('creates an account with the gateway registration endpoint', async () => {
   const fetchMock = apiMock()
   render(<App />)
   fireEvent.click(screen.getByRole('button', { name: /create an account/i }))
-  fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Alex Khan' } })
+  expect(screen.queryByLabelText('Your name')).toBeNull()
   fireEvent.change(screen.getByLabelText(/Your skills/), { target: { value: 'Python, research' } })
   fireEvent.change(screen.getByLabelText('Email address'), { target: { value: user.email } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secure-password' } })
@@ -85,7 +86,7 @@ test('idea generation uses a curated snapshot niche and requires budget approval
   fireEvent.click(screen.getByRole('checkbox', { name: 'Approve model-call budget' }))
   expect(generate.disabled).toBe(false)
   fireEvent.click(generate)
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/discover/ideas', expect.objectContaining({ body: JSON.stringify({ niche: 'Web / Game', approve_budget: true }) })))
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/discover/ideas', expect.objectContaining({ body: JSON.stringify({ niche: 'niche_1', approve_budget: true }) })))
 })
 
 test('marks a market record saved when its evidence belongs to a saved idea', async () => {
@@ -126,7 +127,7 @@ test('validates through clarification and shows the engine missing-evidence resu
   const clarifier = await screen.findByLabelText('Who will use this first?')
   fireEvent.change(clarifier, { target: { value: 'University students' } })
   fireEvent.click(screen.getByRole('button', { name: /continue to verdict engine/i }))
-  await screen.findByText('INSUFFICIENT EVIDENCE')
+  await screen.findByText('INSUFFICIENT EVIDENCE', {}, { timeout: 8000 })
   expect(screen.getByText('INSUFFICIENT EVIDENCE')).toBeTruthy()
   expect(fetchMock).toHaveBeenCalledWith('/api/runs/run-1/answer', expect.objectContaining({ method: 'POST' }))
 })
@@ -189,6 +190,7 @@ test('sign out clears the local bearer token', async () => {
 })
 
 test('appearance choice persists when the user switches to dark theme', () => {
+  window.localStorage.setItem('gonogo-theme', 'light')
   render(<App />)
   fireEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }))
   expect(document.documentElement.dataset.theme).toBe('dark')
@@ -242,6 +244,8 @@ test('keeps one sign out action in the account menu', async () => {
 
 test('collapses and expands workspace navigation', async () => {
   apiMock(); render(<App />); await signIn()
+  expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
   fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
   expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(true)
   expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeTruthy()
@@ -252,7 +256,7 @@ test('collapses and expands workspace navigation', async () => {
 
 test('theme control is an accessible icon button', () => {
   render(<App />)
-  expect(screen.getByRole('button', { name: 'Switch to dark theme' }).querySelector('svg')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Switch to light theme' }).querySelector('svg')).toBeTruthy()
 })
 
 test('password visibility is user controlled', () => {
@@ -339,4 +343,148 @@ test('clarifier timeout keeps the run in live polling mode when backend is still
   fireEvent.change(await screen.findByLabelText('Who will use this first?'), { target: { value: 'University students' } })
   fireEvent.click(screen.getByRole('button', { name: /continue to verdict engine/i }))
   expect(await screen.findByText(/LIVE RUN EVENTS/i)).toBeTruthy()
+})
+
+const nav=(title:string)=>fireEvent.click(screen.getByTitle(title))
+const click=(name:string|RegExp)=>fireEvent.click(screen.getByRole('button',{name}))
+const first={idea_id:'a',version:1,body:{name:'First version',run_id:'r1'},verdicts:[{...insufficient,verdict:'GO',score:81}]}
+const second={idea_id:'a',version:2,body:{name:'Second version',run_id:'r2'},verdicts:[{...insufficient,verdict:'PIVOT',score:65}]}
+test('signing out and into a different account clears the first draft',async()=>{
+  let count=0
+  apiMock({'POST /api/auth/login':()=>json({access_token:'session-'+(++count),user:count===1?user:{id:'new',email:'new@example.edu'}})})
+  render(<App/>); await signIn(); nav('Validate')
+  fireEvent.change(screen.getByLabelText(/Your idea/),{target:{value:'Private draft A'}})
+  click('Account menu');fireEvent.click(await screen.findByRole('menuitem',{name:'Sign out'}))
+  fireEvent.change(screen.getByLabelText('Email address'),{target:{value:'new@example.edu'}})
+  fireEvent.change(screen.getByLabelText('Password'),{target:{value:'secure-password'}})
+  click(/sign in/i);await screen.findByText('new@example.edu');nav('Validate')
+  expect((screen.getByLabelText(/Your idea/) as HTMLTextAreaElement).value).toBe('')
+})
+test('passes the selected goal without rewriting the saved profile', async()=>{
+  const calls=apiMock({'POST /api/validate':()=>json({run_id:'run-1',state:'running'})})
+  render(<App/>);await signIn();nav('Validate')
+  fireEvent.change(screen.getByLabelText(/Your idea/),{target:{value:'Study automation app'}})
+  fireEvent.click(screen.getByRole('combobox',{name:'Project goal'}))
+  fireEvent.click(await screen.findByRole('option',{name:'Startup'}))
+  click(/start validation/i)
+  expect(calls.mock.calls.find(([p])=>p==='/api/validate')?.[1]?.body).toBe(JSON.stringify({idea:'Study automation app',audience:null,goal:'startup'}))
+  expect(calls.mock.calls.some(([p,i])=>p==='/api/profile'&&i?.method==='PUT')).toBe(false)
+})
+test('opening a completed older version keeps its sibling from History',async()=>{
+  apiMock({'GET /api/ideas':()=>json([second,first]),'GET /api/runs/r1':()=>json({run_id:'r1',idea_id:'a',version:1,state:'done',idea:'First version',verdict:first.verdicts[0]})})
+  render(<App/>);await signIn();nav('History');fireEvent.click(await screen.findByRole('button',{name:'Open First version'}))
+  await screen.findByText('Saved version 1');nav('History')
+  expect(screen.queryByRole('button',{name:'Open Second version'})).toBeTruthy()
+})
+test('waiting for an answer in history restores the pending question',async()=>{
+  apiMock({'GET /api/ideas':()=>json([{...first,verdicts:[]}]),'GET /api/runs/r1':()=>json({run_id:'r1',idea_id:'a',state:'needs_answer',question:'How many hours?'})})
+  render(<App/>);await signIn();nav('History');fireEvent.click(await screen.findByRole('button',{name:'Open First version'}))
+  await screen.findByText('How many hours?')
+  expect(screen.queryByText('The engine abstained.')).toBeNull()
+})
+test('post-login 401 removes credential and returns to login',async()=>{
+  apiMock({'POST /api/discover':()=>json({detail:'Please log in again'},401)})
+  render(<App/>);await signIn();nav('Discover');click(/search snapshot/i)
+  await waitFor(()=>expect(window.localStorage.getItem('gonogo-access-token')).toBeNull())
+  await screen.findByLabelText('Email address')
+  expect(screen.queryByRole('button',{name:'Account menu'})).toBeNull()
+})
+test('budget stop ends live updates and displays the reset message',async()=>{
+  apiMock({'POST /api/validate':()=>json({run_id:'r1',state:'running'}),'GET /api/runs/r1':()=>json({run_id:'r1',state:'budget_exceeded'}),'GET /api/runs/r1/events':()=>new Response('id: 1-0\nevent: stopped_at_budget\ndata: {"scope":"daily"}\n\n')})
+  render(<App/>);await signIn();nav('Validate')
+  fireEvent.change(screen.getByLabelText(/Your idea/),{target:{value:'Study automation app'}});click(/start validation/i)
+  await screen.findByText(/daily budget reached/i)
+  expect(screen.queryByText(/LIVE RUN EVENTS/i)).toBeNull()
+})
+
+test('the builder prepares a reviewable draft without sending a validation', async () => {
+  const requests = apiMock()
+  render(<App />)
+  await signIn()
+  const toggle = screen.getByRole('button', { name: 'Toggle idea builder' })
+  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle)
+  for (const value of ['Missed deadlines', 'Students', 'Combine course calendars']) {
+    fireEvent.change(screen.getByLabelText('Idea builder answer'), { target: { value } })
+    fireEvent.click(screen.getByLabelText('Submit answer'))
+  }
+  fireEvent.click(screen.getByText('Review brief'))
+  expect((screen.getByLabelText(/Your idea/) as HTMLTextAreaElement).value).toContain('Combine course calendars')
+  expect((screen.getByLabelText('Who is it for?') as HTMLInputElement).value).toBe('Students')
+  expect(requests.mock.calls.some(([path])=>path==='/api/validate')).toBe(false)
+})
+
+test('workspace search filters saved versions', async () => {
+  apiMock({'GET /api/ideas':()=>json([first,second])})
+  render(<App />)
+  await signIn()
+  const search = screen.getByLabelText('Search saved ideas')
+  fireEvent.change(search,{target:{value:'Second'}})
+  fireEvent.submit(search)
+  await screen.findByRole('button',{name:'Open Second version'})
+  expect(screen.queryByRole('button',{name:'Open First version'})).toBeNull()
+})
+
+test('the brain loader follows the pending request and disappears at the question',async()=>{
+  let resolve!: (response: Response)=>void
+  apiMock({'POST /api/validate':()=>new Promise<Response>(done=>{resolve=done})})
+  render(<App />)
+  await signIn()
+  nav('Validate')
+  fireEvent.change(screen.getByLabelText(/Your idea/),{target:{value:'A class calendar for students'}})
+  click(/start validation/i)
+  expect(screen.getByRole('status').querySelectorAll('.bulb').length).toBe(5)
+  resolve(json({run_id:'demo',state:'needs_answer',question:'Hours available?'}))
+  await screen.findByLabelText('Hours available?')
+  expect(screen.queryByText(/Validating your idea/i)).toBeNull()
+})
+
+test('shows the latest saved cache breakdown and reloads it with the correct version', async () => {
+  const checks = {'evidence.demand':'hit','score.demand':'miss','evidence.risk':'bypass'}
+  apiMock({
+    'GET /api/ideas':()=>json([{...first,cache_checks:checks}]),
+    'GET /api/runs/r1':()=>json({run_id:'r1',idea_id:'a',version:1,state:'done',idea:'First version',verdict:first.verdicts[0],cache_checks:checks})
+  })
+  render(<App/>)
+  await signIn()
+  await screen.findByText('Latest validation cache')
+  expect(screen.getByText('1 Hit')).toBeTruthy()
+  expect(screen.getByText('1 Miss')).toBeTruthy()
+  expect(screen.getByText('1 Bypassed')).toBeTruthy()
+  nav('History')
+  fireEvent.click(await screen.findByRole('button',{name:'Open First version'}))
+  const title = await screen.findByText('Validation cache')
+  fireEvent.click(title)
+  const report = within(title.closest('details')!)
+  expect(report.getByText('Saved scoring steps')).toBeTruthy()
+  expect(report.getByText('Evidence search')).toBeTruthy()
+  expect(report.getByText('1 Hit')).toBeTruthy()
+})
+
+test('live cache reports deduplicate repeated events and keep layers separate', async () => {
+  const hit = 'id: 1-0\nevent: cache_hit\ndata: {"scope":"evidence","group":"demand"}\n\n'
+  const miss = 'id: 2-0\nevent: cache_miss\ndata: {"scope":"score","group":"demand"}\n\n'
+  apiMock({
+    'POST /api/validate':()=>json({run_id:'c',state:'running'}),
+    'GET /api/runs/c':()=>json({run_id:'c',state:'running'}),
+    'GET /api/runs/c/events':()=>new Response(hit+hit+miss)
+  })
+  render(<App/>)
+  await signIn()
+  nav('Validate')
+  fireEvent.change(screen.getByLabelText(/Your idea/),{target:{value:'Study planner'}})
+  click(/start validation/i)
+  await screen.findByText('1 Miss', {}, { timeout: 8000 })
+  expect(screen.getByText('1 Hit')).toBeTruthy()
+  nav('Discover')
+  await waitFor(()=>expect(screen.queryByText('1 Hit')).toBeNull(), { timeout: 8000 })
+})
+
+test('labels the cached dataset separately from validation', async()=>{
+  apiMock({'POST /api/discover':()=>json({state:'done',snapshot_cache:'hit',results:[card]})})
+  render(<App/>)
+  await signIn()
+  nav('Discover')
+  click(/search snapshot/i)
+  await screen.findByText('Snapshot cache')
+  expect(screen.getByText('Hit')).toBeTruthy()
 })

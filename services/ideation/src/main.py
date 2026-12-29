@@ -333,7 +333,7 @@ async def discover(body: Request):
             "POST",
             "/search",
             {
-                "query": f"{idea.title}. {idea.description}. For {idea.target_user}",
+                "query": f"{idea.title}. {idea.description}. For {idea.target_user}"[:500],
                 "k": 3,
                 "filters": {},
             },

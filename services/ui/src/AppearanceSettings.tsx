@@ -15,7 +15,7 @@ export default function AppearanceSettings({ theme, setTheme, reduceMotion, setR
   setReduceMotion: (value: boolean) => void
 }) {
   return <section className="appearance-card" aria-labelledby="appearance-title">
-    <div className="appearance-card-head"><span className="appearance-index">DISPLAY / 01</span><h3 id="appearance-title">Make the desk yours.</h3><p>These choices are saved in this browser.</p></div>
+    <div className="appearance-card-head"><span className="appearance-index">DISPLAY</span><h3 id="appearance-title">Appearance</h3><p>These choices are saved in this browser.</p></div>
     <fieldset className="appearance-fieldset">
       <legend>Color theme</legend>
       <div className="appearance-choices">

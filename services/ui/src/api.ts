@@ -36,9 +36,18 @@ export function saveSession(session: Session) {
   window.localStorage.setItem('gonogo-access-token', session.access_token)
   window.localStorage.setItem('gonogo-session-user', JSON.stringify(session.user))
 }
-export function clearSession() {
+let scope = new AbortController()
+
+export function resetRequests() {
+  scope.abort()
+  scope = new AbortController()
+}
+
+export function clearSession(expired = false) {
+  resetRequests()
   window.localStorage.removeItem('gonogo-access-token')
   window.localStorage.removeItem('gonogo-session-user')
+  window.dispatchEvent(new CustomEvent('session-ended', { detail: expired }))
 }
 
 export async function apiRequest<T>(path: string, options: { method?: string; body?: unknown; auth?: boolean; signal?: AbortSignal } = {}): Promise<T> {
@@ -48,26 +57,32 @@ export async function apiRequest<T>(path: string, options: { method?: string; bo
     const token = sessionToken()
     if (token) headers.set('Authorization', `Bearer ${token}`)
   }
+  const requestScope = scope
+  const signal = options.signal ? AbortSignal.any([requestScope.signal, options.signal]) : requestScope.signal
   let response: Response
   try {
-    response = await fetch(`${apiBase()}${path}`, { method: options.method || 'GET', headers, body: options.body === undefined ? undefined : JSON.stringify(options.body), signal: options.signal })
+    response = await fetch(`${apiBase()}${path}`, { method: options.method || 'GET', headers, body: options.body === undefined ? undefined : JSON.stringify(options.body), signal })
   } catch {
+    if (signal.aborted) throw new DOMException('Cancelled', 'AbortError')
     throw new ApiError('Cannot connect to the service right now. Please try again shortly.', 0)
   }
   const result = response.status === 204 ? null : await response.json().catch(() => ({})) as Record<string, unknown>
+  if (signal.aborted) throw new DOMException('Cancelled', 'AbortError')
   if (!response.ok) {
     const detail = errorDetail(result, response.status)
-    if (response.status === 401 && options.auth !== false) clearSession()
+    if (response.status === 401 && options.auth !== false && headers.get("Authorization") === `Bearer ${sessionToken()}`) clearSession(true)
     throw new ApiError(detail, response.status)
   }
   return result as T
 }
 
-export async function streamRunEvents(runId: string, onEvent: (event: ApiEvent) => void, signal?: AbortSignal) {
+export async function streamRunEvents(runId: string, onEvent: (event: ApiEvent) => void, signal?: AbortSignal, lastId?: string) {
   const headers = new Headers({ Accept: 'text/event-stream' })
   const token = sessionToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (lastId) headers.set('Last-Event-ID', lastId)
   const response = await fetch(`${apiBase()}/runs/${encodeURIComponent(runId)}/events`, { headers, signal })
+  if (response.status === 401 && token === sessionToken() && !signal?.aborted) clearSession(true)
   if (!response.ok || !response.body) throw new ApiError(`Could not connect to live run (${response.status})`, response.status)
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
@@ -76,6 +91,7 @@ export async function streamRunEvents(runId: string, onEvent: (event: ApiEvent) 
     const { value, done } = await reader.read()
     if (done) break
     buffer += decoder.decode(value, { stream: true })
+    buffer = buffer.replaceAll('\r\n', '\n')
     const chunks = buffer.split('\n\n')
     buffer = chunks.pop() || ''
     for (const chunk of chunks) {

@@ -13,11 +13,15 @@ def many(query, params):
         return db.execute(query, params).fetchall()
 
 
-def register(email, digest):
-    return one(
-        "INSERT INTO users VALUES (%s,%s,%s) RETURNING id,email",
-        (str(uuid4()), email, digest),
-    )
+def register(email, digest, onboarding=None):
+    uid = str(uuid4())
+    with connect() as db:
+        user = db.execute("INSERT INTO users VALUES (%s,%s,%s) RETURNING id,email",
+                          (uid, email, digest)).fetchone()
+        if onboarding is not None:
+            db.execute("INSERT INTO profiles VALUES (%s,%s,1)",
+                       (uid, Jsonb({**onboarding, "user_id": uid})))
+        return user
 
 
 def user(email):
@@ -56,9 +60,14 @@ def add_version(uid, body, idea_id=None):
 
 def history(uid, idea_id=None):
     return many(
-        """SELECT v.*, coalesce((SELECT jsonb_agg(w.body ORDER BY w.run_id)
+        """SELECT v.*, i.created_at, r.updated_at AS decision_at, r.state AS run_state,
+        r.state_json->'results' AS evidence, r.state_json->'cache_checks' AS cache_checks,
+        coalesce((SELECT jsonb_agg(w.body ORDER BY w.run_id)
         FROM verdicts w WHERE (w.idea_id,w.version)=(v.idea_id,v.version)), '[]') AS verdicts
-        FROM idea_versions v JOIN ideas i ON i.id=v.idea_id WHERE i.user_id=%s
+        FROM idea_versions v JOIN ideas i ON i.id=v.idea_id
+        LEFT JOIN runs r ON r.run_id=v.body->>'run_id' AND r.idea_id=v.idea_id
+            AND r.user_id=i.user_id
+        WHERE i.user_id=%s
         AND (%s::text IS NULL OR i.id=%s) ORDER BY i.created_at DESC,v.version DESC""",
         (uid, idea_id, idea_id),
     )
@@ -88,8 +97,24 @@ def save_run(run_id, body):
     )
 
 
-def verdict(v):
+def verdict(v, challenged=None):
     with connect() as db:
+        if challenged is not None:
+            # Lock before writing the verdict so concurrent objections cannot overwrite one another.
+            row = db.execute(
+                "SELECT state_json FROM runs WHERE run_id=%s AND idea_id=%s AND state='done' FOR UPDATE",
+                (v.run_id, v.idea_id),
+            ).fetchone()
+            if not row:
+                return None
+            state = row["state_json"]
+            old = state["evaluation"].get("accepted_objections", [])
+            if challenged[:-1] != old or state["version"] != v.version:
+                return None
+            state["evaluation"]["accepted_objections"] = challenged
+            state["verdict"] = v.model_dump(mode="json")
+            db.execute("UPDATE runs SET state_json=%s, updated_at=now() WHERE run_id=%s",
+                       (Jsonb(state), v.run_id))
         row = db.execute(
             """INSERT INTO verdicts SELECT run_id,idea_id,%s,%s,%s,%s,%s FROM runs
             WHERE run_id=%s AND idea_id=%s ON CONFLICT(run_id) DO UPDATE SET body=excluded.body,
@@ -121,7 +146,33 @@ def verdict(v):
                         Jsonb(score.model_dump()),
                     ),
                 )
-        return row
+        return state if challenged is not None else row
+
+
+def reserve_scenario(uid, idea, state):
+    """Reserve the version and its resumable workflow in the same transaction."""
+    with connect() as db:
+        if not db.execute("SELECT id FROM ideas WHERE id=%s AND user_id=%s FOR UPDATE",
+                          (idea, uid)).fetchone():
+            return None
+        existing = db.execute("SELECT state_json FROM runs WHERE run_id=%s AND user_id=%s AND idea_id=%s",
+                              (state["run_id"], uid, idea)).fetchone()
+        if existing:
+            return {"created": False, "run": existing["state_json"]}
+        latest = db.execute(
+            "SELECT version, body FROM idea_versions WHERE idea_id=%s ORDER BY version DESC LIMIT 1",
+            (idea,),
+        ).fetchone()
+        if not latest or latest["body"].get("run_id") != state["source_run_id"]:
+            return None
+        state["version"] = latest["version"] + 1
+        body = {"name": state["idea"][:120], "description": state["idea"], "run_id": state["run_id"]}
+        db.execute("INSERT INTO idea_versions VALUES (%s,%s,%s)",
+                   (idea, state["version"], Jsonb(body)))
+        db.execute("""INSERT INTO runs(run_id,user_id,idea_id,mode,state,state_json,budget_json)
+                      VALUES (%s,%s,%s,'validate','running',%s,%s)""",
+                   (state["run_id"], uid, idea, Jsonb(state), Jsonb(state["budget"])))
+        return {"created": True, "run": state}
 
 
 def approval(run_id, reason):

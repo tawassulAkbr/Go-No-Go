@@ -5,12 +5,12 @@ import os
 from ..repositories import store
 
 
-def register(email, password):
+def register(email, password, onboarding=None):
     salt = os.urandom(16)
     digest = hashlib.scrypt(
         password.encode(), salt=salt, n=2**15, r=8, p=1, maxmem=64 << 20
     )
-    return store.register(email.casefold(), f"scrypt:{salt.hex()}:{digest.hex()}")
+    return store.register(email.casefold(), f"scrypt:{salt.hex()}:{digest.hex()}", onboarding)
 
 
 def authenticate(email, password):

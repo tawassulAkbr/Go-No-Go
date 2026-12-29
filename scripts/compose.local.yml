@@ -1,0 +1,27 @@
+# Used only by start-local.cjs, on top of docker-compose.yml.
+services:
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  qdrant:
+    ports: !reset []
+  gateway:
+    environment:
+      JWT_SECRET: ${LOCAL_JWT_SECRET:?Run node scripts/start-local.cjs}
+  tools:
+    environment:
+      LLM_PROVIDER_ORDER: ollama
+      OLLAMA_BASE_URL: http://ollama:11434/v1
+      OPENAI_API_KEY: ""
+      XAI_API_KEY: ""
+      LLM_API_KEY: ""
+  snapshot:
+    profiles: [bootstrap]
+    build:
+      context: .
+      dockerfile: jobs/ingestion/Dockerfile
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Missing local database password}
+      QDRANT_URL: http://qdrant:6333
+    command: ["python", "-m", "ingestion", "--from-snapshot"]

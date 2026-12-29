@@ -321,7 +321,7 @@ async def test_scorer_local_attempts_env_caps_retries(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_scorer_ground_reason_env_grounds_paraphrased_local_reason(monkeypatch):
+async def test_legacy_grounding_flag_cannot_replace_unsupported_reason(monkeypatch):
     monkeypatch.setenv("RUBRICS_DIR", str(RUBRICS))
     monkeypatch.setenv("LLM_MODE", "hosted")
     monkeypatch.setenv("SCORER_GROUND_REASON", "true")
@@ -340,6 +340,10 @@ async def test_scorer_ground_reason_env_grounds_paraphrased_local_reason(monkeyp
 
     monkeypatch.setattr(main, "_local_completion", fake_local)
     req = main.ScoreRequest(run_id="test", idea="Test idea", group="demand", evidence=EVIDENCE, features={}, profile={})
-    result = await main.score_group(req)
-    assert result["scores"][0]["score"] == 3
-    assert result["scores"][0]["reason"] == "Users report repeated delays."
+    async def unavailable(*args):
+        raise ValueError("No supported rating")
+
+    monkeypatch.setattr(main, "_hosted_fallback", unavailable)
+    with pytest.raises(main.HTTPException) as exc:
+        await main.score_group(req)
+    assert exc.value.status_code == 503
