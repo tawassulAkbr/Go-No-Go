@@ -1,4 +1,4 @@
-// Run from the checkout with Node 20+ and Docker Desktop. No npm install required.
+// Run with Node 20+ and Docker Desktop. Add --serial on a slow connection.
 const { spawnSync } = require('node:child_process')
 const { randomBytes } = require('node:crypto')
 const fs = require('node:fs')
@@ -15,6 +15,8 @@ const composeArgs = ['compose', '-p', project, '-f', 'docker-compose.yml',
   '-f', 'scripts/compose.local.yml', '--profile', 'app']
 const env = { ...process.env, COMPOSE_DISABLE_ENV_FILE: '1', OLLAMA_MODEL: model }
 
+class DockerCommandError extends Error {}
+
 function docker(args, quiet = false) {
   const res = spawnSync('docker', args, {
     cwd: root, env, encoding: 'utf8', stdio: quiet ? 'pipe' : 'inherit',
@@ -22,9 +24,41 @@ function docker(args, quiet = false) {
   })
   if (res.error?.code === 'ENOENT') throw Error('Install Docker Desktop first.')
   if (quiet) return res.status === 0 ? res.stdout.trim() : null
-  if (res.status !== 0) throw Error('Docker command failed. See the error above.')
+  if (res.error) throw res.error
+  if (res.signal || res.status === 130) throw Error('Docker command interrupted.')
+  if (res.status !== 0) throw new DockerCommandError('Docker command failed. See the error above.')
 }
 function compose(...args) { docker([...composeArgs, ...args]) }
+
+async function buildApp(serial) {
+  if (!serial) {
+    try {
+      compose('build')
+      return
+    } catch (error) {
+      if (!(error instanceof DockerCommandError)) throw error
+      console.warn('Parallel build failed. Retrying one service at a time using the build cache.')
+    }
+  }
+  // One Compose invocation per target also works with Docker Desktop's Bake builder.
+  const config = docker([...composeArgs, 'config', '--format', 'json'], true)
+  if (!config) throw Error('Could not read the Compose service list.')
+  const targets = Object.entries(JSON.parse(config).services)
+    .filter(([, service]) => service.build)
+    .map(([name]) => name)
+  if (!targets.length) throw Error('No service builds found in the app profile.')
+  for (const name of targets) {
+    console.log('Building ' + name + '...')
+    try {
+      compose('build', name)
+    } catch (error) {
+      if (!(error instanceof DockerCommandError)) throw error
+      console.warn('Retrying ' + name + ' in 5 seconds...')
+      await sleep(5000)
+      compose('build', name)
+    }
+  }
+}
 
 function localKey(name) {
   const dir = path.join(os.homedir(), '.gonogo-local')
@@ -93,7 +127,8 @@ async function start() {
   if (process.argv[2] === 'logs') return compose('logs', '--tail', '40')
   compose('config', '--quiet')
   console.log('Starting Go / No-Go. The first build downloads images and model files.')
-  compose('up', '-d', '--build')
+  await buildApp(process.argv.includes('--serial'))
+  compose('up', '-d', '--no-build')
   await checkWorkspace()
   console.log('Sign in at ' + site + ' with demo@example.com / sample-only. Preparing validation...')
   const kb = 'http://127.0.0.1:8106'
