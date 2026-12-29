@@ -86,7 +86,7 @@ def harness(monkeypatch):
             rows = h.items
             if body and "ignore" in body.get("query", ""):
                 rows = [EVIDENCE[0], h.items[-1]]
-            return {"evidence": rows, "kb_version": "test-kb"}
+            return {"evidence": rows, "kb_version": "test-kb", "cache_hit": body["query"] == IDEA}
         if name == "analyst":
             return {path[1:]: []}
         if name == "scouts":
@@ -294,3 +294,20 @@ async def test_partial_critic_response_abstains_instead_of_crashing(harness):
     result = await start()
     assert result["phase"] == "CARD"
     assert all(score["abstained"] for score in result["verdict"]["scores"])
+
+
+@pytest.mark.asyncio
+async def test_cache_checks_survive_reload_and_report_real_step_reuse(harness):
+    run = await start()
+    checks = run["cache_checks"]
+    assert checks["evidence.feasibility"] == "hit"
+    assert checks["evidence.demand"] == "miss"
+    assert checks["score.demand"] == "miss"
+    assert harness.rows["/runs/" + run["run_id"]]["state_json"]["cache_checks"] == checks
+    await workflow.group_score(run, "demand")
+    assert checks["score.demand"] == "hit" and len(harness.score_calls) == 4
+    stream = await workflow.redis.xrange(f"run:{run['run_id']}:events")
+    assert [r["event"] for _, r in stream if r["event"].startswith("cache_")
+            and json.loads(r["data"])["group"] == "demand"] == [
+        "cache_miss", "cache_miss", "cache_hit"
+    ]
