@@ -31,6 +31,7 @@ async def test_search_returns_validated_citations_and_rejects_bad_date_range(
             },
         )
     assert response.status_code == 200
+    assert response.json()["cache_status"] == "bypass"
     evidence = response.json()["evidence"][0]
     assert evidence["card_id"] == "card_map hosting"
     assert evidence["evidence_id"] == "card_map hosting#c0"
@@ -52,6 +53,8 @@ async def test_second_search_uses_versioned_redis_cache(monkeypatch):
         first = await client.post("/search", json={"query": "map hosting"})
         second = await client.post("/search", json={"query": "map hosting"})
     assert first.status_code == second.status_code == 200
+    assert first.json()["cache_status"] == "miss"
+    assert second.json()["cache_status"] == "hit"
     assert first.json()["cache_hit"] is False
     assert second.json()["cache_hit"] is True
 
