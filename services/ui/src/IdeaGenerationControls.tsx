@@ -15,7 +15,7 @@ export default function IdeaGenerationControls({ niche, setNiche, approved, setA
   const available = options.some(option => option.value === niche)
   return <section className="discover-ai-controls generation-controls" aria-labelledby="generation-title">
     <div className="generation-heading">
-      <div><span className="eyebrow">EVIDENCE-GROUNDED IDEAS</span><h2 id="generation-title">Generate from a project niche.</h2><p>{status || 'Choose a niche with recurring requests backed by source records.'}</p></div>
+      <div><span className="eyebrow">EVIDENCE-GROUNDED IDEAS</span><h2 id="generation-title">Generate ideas from a niche</h2><p>{status || 'Choose a niche with recurring requests backed by source records.'}</p></div>
     </div>
     <div className="generation-actions">
       <div className="generation-niche"><span className="generation-label">Project niche</span><Select label="Project niche" value={niche} onValueChange={setNiche} options={options} placeholder="Choose a snapshot niche"/></div>
