@@ -155,6 +155,15 @@ def scoring_evidence(s, group):
     return selected
 
 
+async def record_cache(s, scope, group, status):
+    # Keep the latest lookup for each step. Stream replay must not inflate totals.
+    s.setdefault("cache_checks", {})[f"{scope}.{group}"] = status
+    data = {"scope": scope, "group": group, "status": status}
+    if scope == "score":
+        data["profile_version"] = s["profile"]["version"]
+    await event(s, f"cache_{status}", data)
+
+
 async def group_score(s, g):
     profile = s["profile"]
     payload = dict(
@@ -175,8 +184,9 @@ async def group_score(s, g):
     )
     saved = s["steps"].get(g)
     if saved and saved["hash"] == key:
-        await event(s, "cache_hit", {"group": g, "profile_version": profile["version"]})
+        await record_cache(s, "score", g, "hit")
         return
+    await record_cache(s, "score", g, "miss")
     if s["results"]:
 
         def retryable(exc):
@@ -293,6 +303,12 @@ async def search(s):
     all_rows = {}
     s["group_ids"] = {}
     for group, response in [("feasibility", base), *zip(queries, groups)]:
+        if not isinstance(response, Exception):
+            status = response.get("cache_status")
+            if status is None and isinstance(response.get("cache_hit"), bool):
+                status = "hit" if response["cache_hit"] else "miss"
+            if status in ("hit", "miss", "bypass"):
+                await record_cache(s, "evidence", group, status)
         rows = (
             base["evidence"]
             if isinstance(response, Exception)
@@ -623,6 +639,7 @@ async def validate(body: Start, background: BackgroundTasks):
         effort=body.estimated_hours,
         profile=profile,
         steps={},
+        cache_checks={},
         results=[],
         budget={"steps": 0},
         allowance=1,
@@ -709,7 +726,7 @@ async def resume(rid: str, action: str, body: Resume):
                 s.pop(key, None)
             s.update(run_id=body.scenario_id or str(uuid4()), source_run_id=rid,
                      phase=S.SCORING, state="running", budget={"steps": 0},
-                     allowance=1, recompute_groups=[group])
+                     allowance=1, recompute_groups=[group], cache_checks={})
             reserved = await service("profile", "POST",
                 f"/users/{body.user_id}/ideas/{s['idea_id']}/scenarios", s)
             s = reserved["run"]
